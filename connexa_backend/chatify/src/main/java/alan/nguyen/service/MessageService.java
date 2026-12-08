@@ -13,6 +13,7 @@ import jakarta.ws.rs.core.Response;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -65,15 +66,17 @@ public class MessageService{
 
     //get 20 latest messages in group
     public List<MessageResponseDTO> getRecentMessages(UUID conversationId) {
-        String query = "SELECT m.content, u.username FROM Message m " +
+        String query = "SELECT u.username, m.content FROM Message m " +
                 "JOIN User u ON m.user_id = u.id " +
                 "WHERE m.conversation_id = ?1 AND m.attachment_url IS NULL " +
-                "ORDER BY m.created_at ASC " +
+                "ORDER BY m.created_at DESC " +
                 "LIMIT 20";
-        return messageRepo.getEntityManager()
+        List<MessageResponseDTO> messages = messageRepo.getEntityManager()
                 .createQuery(query, MessageResponseDTO.class)
                 .setParameter(1, conversationId)
                 .getResultList();
+        Collections.reverse(messages);
+        return messages;
     }
 
     public long countMessagesToday() {
