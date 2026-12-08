@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import api from "@/app/utils/api";
+import NotificationBell from "./NotificationBell";
 
 interface HeaderProps {
   isAdmin?: boolean;
@@ -413,13 +414,7 @@ export default function Header({
           <i className="fas fa-home text-lg" />
         </Link>
 
-        <button
-          type="button"
-          className="relative p-1.5 transition hover:opacity-80"
-          aria-label="Thông báo"
-        >
-          <i className="fas fa-bell text-lg" />
-        </button>
+        <NotificationBell />
 
         <Link
           href="/chat"

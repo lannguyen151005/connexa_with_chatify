@@ -5,6 +5,7 @@ import "@fortawesome/fontawesome-free/css/all.min.css";
 import "./globals.css";
 import { Toaster } from "react-hot-toast";
 import ChatbotWidget from "./components/chatbot/ChatbotWidget";
+import { NotificationProvider } from "./context/NotificationContext";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -32,7 +33,9 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        {children}
+        <NotificationProvider>
+          {children}
+        </NotificationProvider>
         <Toaster position="top-right" />
         <ChatbotWidget />
       </body>
