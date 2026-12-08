@@ -1,13 +1,20 @@
 package alan.nguyen;
 
 import alan.nguyen.common.SystemRole;
+import alan.nguyen.common.PostMediaType;
+import alan.nguyen.common.ReportTargetType;
 import alan.nguyen.dto.admin.LockUserRequestDTO;
+import alan.nguyen.dto.admin.AdminPostResponseDTO;
+import alan.nguyen.dto.PageResponseDTO;
 import alan.nguyen.dto.chatify.user.LoginRequestDTO;
 import alan.nguyen.dto.connexa.post.PostResponseDTO;
 import alan.nguyen.entity.Post;
 import alan.nguyen.entity.PostComment;
+import alan.nguyen.entity.PostMedia;
+import alan.nguyen.entity.Report;
 import alan.nguyen.entity.User;
 import alan.nguyen.repository.PostCommentRepo;
+import alan.nguyen.repository.ReportRepo;
 import alan.nguyen.repository.PostReactionRepo;
 import alan.nguyen.repository.PostRepo;
 import alan.nguyen.repository.UserRepo;
@@ -15,6 +22,7 @@ import alan.nguyen.service.PostService;
 import alan.nguyen.service.UserService;
 import alan.nguyen.service.auth.JwtService;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.RestAssured;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.WebApplicationException;
@@ -25,7 +33,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.UUID;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -51,15 +65,21 @@ public class AdminTier1FeaturesTest {
     PostReactionRepo postReactionRepo;
 
     @Inject
+    ReportRepo reportRepo;
+
+    @Inject
     JwtService jwtService;
 
     private User testNormalUser;
     private User testAdminUser;
     private Post testPost;
+    private Post testAdminPost;
+    private List<Post> filterTestPosts;
 
     @BeforeEach
     @Transactional
     public void setup() {
+        filterTestPosts = new ArrayList<>();
         testNormalUser = new User();
         testNormalUser.setUsername("test_user_" + UUID.randomUUID().toString().substring(0, 8));
         testNormalUser.setEmail(testNormalUser.getUsername() + "@test.com");
@@ -86,13 +106,200 @@ public class AdminTier1FeaturesTest {
         postRepo.persist(testPost);
     }
 
+    @Test
+    @Transactional
+    @DisplayName("Admin DTO ánh xạ role, media, trạng thái và metrics từ nguồn dữ liệu hiện có")
+    public void testAdminPostResponseMapping() {
+        Post postUnderTest = postRepo.findById(testPost.getId());
+        postUnderTest.setLike_count(7);
+        postUnderTest.setComment_count(3);
+        postUnderTest.set_edited(true);
+        postUnderTest.setPinned(true);
+        postUnderTest.addMedia(PostMedia.builder()
+                .media_url("https://example.com/post-image.jpg")
+                .media_type(PostMediaType.IMAGE)
+                .display_order(0)
+                .build());
+
+        Report report = Report.builder()
+                .reporter(testAdminUser)
+                .targetType(ReportTargetType.POST)
+                .targetId(testPost.getId())
+                .reason("Nội dung cần xem xét")
+                .build();
+        reportRepo.persist(report);
+
+        testAdminPost = Post.builder()
+                .author(testAdminUser)
+                .content("Bài đăng từ quản trị viên")
+                .privacy(alan.nguyen.common.PostPrivacy.PRIVATE)
+                .isDeleted(false)
+                .build();
+        postRepo.persist(testAdminPost);
+
+        PageResponseDTO<AdminPostResponseDTO> result = postService.getAdminPosts(0, 50, null, false);
+        AdminPostResponseDTO userPost = result.items().stream()
+                .filter(post -> post.id().equals(testPost.getId()))
+                .findFirst()
+                .orElseThrow();
+        AdminPostResponseDTO adminAuthoredPost = result.items().stream()
+                .filter(post -> post.id().equals(testAdminPost.getId()))
+                .findFirst()
+                .orElseThrow();
+
+        assertEquals(SystemRole.USER, userPost.author().role());
+        assertEquals(7, userPost.metrics().likes());
+        assertEquals(3, userPost.metrics().comments());
+        assertEquals(1, userPost.metrics().reportsCount());
+        assertTrue(userPost.isPinned());
+        assertTrue(userPost.isEdited());
+        assertEquals(1, userPost.media().size());
+        assertEquals("https://example.com/post-image.jpg", userPost.media().get(0).url());
+        assertEquals(SystemRole.ADMIN, adminAuthoredPost.author().role());
+        assertEquals(alan.nguyen.common.PostPrivacy.PRIVATE, adminAuthoredPost.visibility());
+        assertEquals(50, result.size());
+    }
+
+    @Test
+    @DisplayName("GET /api/admin/posts trả về cấu trúc AdminPostResponseDTO")
+    public void testAdminPostsEndpointSerialization() {
+        String adminToken = jwtService.generateJwt(testAdminUser.getId(), SystemRole.ADMIN.name());
+        List<Map<String, Object>> items = RestAssured.given()
+                .header("Authorization", "Bearer " + adminToken)
+                .queryParam("page", 0)
+                .queryParam("size", 50)
+                .queryParam("keyword", "mỨc 1")
+                .queryParam("pinnedOnly", false)
+                .when()
+                .get("/api/admin/posts")
+                .then()
+                .statusCode(200)
+                .extract()
+                .jsonPath()
+                .getList("data.items");
+
+        Map<String, Object> responsePost = items.stream()
+                .filter(item -> testPost.getId().toString().equals(item.get("id")))
+                .findFirst()
+                .orElseThrow();
+        Map<String, Object> author = (Map<String, Object>) responsePost.get("author");
+        Map<String, Object> metrics = (Map<String, Object>) responsePost.get("metrics");
+
+        assertEquals("USER", author.get("role"));
+        assertEquals("PUBLIC", responsePost.get("visibility"));
+        assertNotNull(responsePost.get("createdAt"));
+        assertNotNull(responsePost.get("updatedAt"));
+        assertNotNull(responsePost.get("isPinned"));
+        assertNotNull(responsePost.get("isEdited"));
+        assertNotNull(responsePost.get("media"));
+        assertNotNull(responsePost.get("hashtags"));
+        assertNotNull(metrics.get("likes"));
+        assertNotNull(metrics.get("comments"));
+        assertNotNull(metrics.get("reportsCount"));
+
+        postService.setPinPost(testPost.getId(), true);
+        RestAssured.given()
+                .header("Authorization", "Bearer " + adminToken)
+                .queryParam("page", 0)
+                .queryParam("size", 50)
+                .queryParam("keyword", "mức 1")
+                .queryParam("pinnedOnly", true)
+                .when()
+                .get("/api/admin/posts")
+                .then()
+                .statusCode(200)
+                .body("data.total_elements", org.hamcrest.Matchers.equalTo(1));
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("Admin post filters search by content/username and paginate filtered pinned results")
+    public void testAdminPostFiltersAndPagination() {
+        String keyword = "admin-filter-" + UUID.randomUUID().toString().substring(0, 8);
+        Post contentPostOne = createPost(testNormalUser, keyword + " alpha", false);
+        Post contentPostTwo = createPost(testNormalUser, keyword + " beta", true);
+        Post contentPostThree = createPost(testNormalUser, keyword + " gamma", false);
+        Post authorSearchPost = createPost(testAdminUser, "author-only content", true);
+
+        PageResponseDTO<AdminPostResponseDTO> unfilteredPage =
+                postService.getAdminPosts(0, 2, null, false);
+        PageResponseDTO<AdminPostResponseDTO> allPosts =
+                postService.getAdminPosts(0, 50, null, false);
+        assertEquals(allPosts.total_elements(), unfilteredPage.total_elements());
+        assertEquals(2, unfilteredPage.items().size());
+        assertEquals((int) Math.ceil(allPosts.total_elements() / 2.0), unfilteredPage.total_pages());
+
+        PageResponseDTO<AdminPostResponseDTO> contentMatches =
+                postService.getAdminPosts(0, 10, keyword.toUpperCase(), false);
+        assertEquals(3, contentMatches.total_elements());
+        assertTrue(contentMatches.items().stream().anyMatch(post -> post.id().equals(contentPostOne.getId())));
+
+        PageResponseDTO<AdminPostResponseDTO> authorMatches =
+                postService.getAdminPosts(0, 10, testAdminUser.getUsername().toUpperCase(), false);
+        assertTrue(authorMatches.items().stream().anyMatch(post -> post.id().equals(authorSearchPost.getId())));
+        assertFalse(authorMatches.items().stream().anyMatch(post -> post.id().equals(contentPostOne.getId())));
+
+        PageResponseDTO<AdminPostResponseDTO> noMatches =
+                postService.getAdminPosts(0, 10, keyword + "-missing", false);
+        assertTrue(noMatches.items().isEmpty());
+        assertEquals(0, noMatches.total_elements());
+
+        PageResponseDTO<AdminPostResponseDTO> pinnedMatches =
+                postService.getAdminPosts(0, 10, keyword, true);
+        assertEquals(1, pinnedMatches.total_elements());
+        assertEquals(contentPostTwo.getId(), pinnedMatches.items().get(0).id());
+
+        PageResponseDTO<AdminPostResponseDTO> falsePinnedFilter =
+                postService.getAdminPosts(0, 10, keyword, false);
+        assertEquals(3, falsePinnedFilter.total_elements());
+
+        PageResponseDTO<AdminPostResponseDTO> firstPage =
+                postService.getAdminPosts(0, 2, keyword, false);
+        PageResponseDTO<AdminPostResponseDTO> secondPage =
+                postService.getAdminPosts(1, 2, keyword, false);
+        assertEquals(3, firstPage.total_elements());
+        assertEquals(2, firstPage.total_pages());
+        assertEquals(1, secondPage.items().size());
+        assertEquals(3, firstPage.items().size() + secondPage.items().size());
+        assertTrue(firstPage.items().stream().noneMatch(first ->
+                secondPage.items().stream().anyMatch(second -> second.id().equals(first.id()))));
+        assertEquals(
+                Set.of(contentPostOne.getId(), contentPostTwo.getId(), contentPostThree.getId()),
+                Stream.concat(firstPage.items().stream(), secondPage.items().stream())
+                        .map(AdminPostResponseDTO::id)
+                        .collect(Collectors.toSet())
+        );
+    }
+
+    private Post createPost(User author, String content, boolean pinned) {
+        Post post = Post.builder()
+                .author(author)
+                .content(content)
+                .privacy(alan.nguyen.common.PostPrivacy.PUBLIC)
+                .isPinned(pinned)
+                .isDeleted(false)
+                .build();
+        postRepo.persist(post);
+        filterTestPosts.add(post);
+        return post;
+    }
+
     @AfterEach
     @Transactional
     public void cleanup() {
         if (testPost != null && testPost.getId() != null) {
+            reportRepo.delete("targetId = ?1", testPost.getId());
             postCommentRepo.delete("post.id", testPost.getId());
             postReactionRepo.delete("post.id", testPost.getId());
             postRepo.deleteById(testPost.getId());
+        }
+        if (testAdminPost != null && testAdminPost.getId() != null) {
+            postRepo.deleteById(testAdminPost.getId());
+        }
+        for (Post post : filterTestPosts) {
+            if (post.getId() != null) {
+                postRepo.deleteById(post.getId());
+            }
         }
         if (testNormalUser != null && testNormalUser.getId() != null) {
             userRepo.deleteById(testNormalUser.getId());

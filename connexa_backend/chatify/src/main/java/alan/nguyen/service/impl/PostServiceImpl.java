@@ -4,6 +4,10 @@ import alan.nguyen.common.PostMediaType;
 import alan.nguyen.common.PostPrivacy;
 import alan.nguyen.common.SystemRole;
 import alan.nguyen.dto.PageResponseDTO;
+import alan.nguyen.dto.admin.AdminPostAuthorDTO;
+import alan.nguyen.dto.admin.AdminPostMediaDTO;
+import alan.nguyen.dto.admin.AdminPostMetricsDTO;
+import alan.nguyen.dto.admin.AdminPostResponseDTO;
 import alan.nguyen.dto.connexa.post.CreatePostRequestDTO;
 import alan.nguyen.dto.connexa.post.PostMediaDTO;
 import alan.nguyen.dto.connexa.post.PostResponseDTO;
@@ -12,6 +16,8 @@ import alan.nguyen.entity.Post;
 import alan.nguyen.entity.PostMedia;
 import alan.nguyen.entity.User;
 import alan.nguyen.repository.PostRepo;
+import alan.nguyen.repository.PostMediaRepo;
+import alan.nguyen.repository.ReportRepo;
 import alan.nguyen.repository.UserRepo;
 import alan.nguyen.service.PostService;
 import alan.nguyen.service.moderation.PostSubmittedForModerationEvent;
@@ -25,14 +31,23 @@ import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 
 import java.util.List;
+import java.util.Collections;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @ApplicationScoped
 public class PostServiceImpl implements PostService {
 
     @Inject
     PostRepo postRepo;
+
+    @Inject
+    PostMediaRepo postMediaRepo;
+
+    @Inject
+    ReportRepo reportRepo;
 
     @Inject
     UserRepo userRepo;
@@ -251,15 +266,63 @@ public class PostServiceImpl implements PostService {
     }
 
     @Override
-    public PageResponseDTO<PostResponseDTO> getAdminPosts(int page, int size) {
+    public PageResponseDTO<AdminPostResponseDTO> getAdminPosts(
+            int page,
+            int size,
+            String keyword,
+            boolean pinnedOnly
+    ) {
         int pageIndex = Math.max(0, page);
         int pageSize = Math.min(Math.max(1, size), 50);
 
         Page pageable = Page.of(pageIndex, pageSize);
-        PanacheQuery<Post> query = postRepo.findAdminPosts(pageable);
+        PanacheQuery<Post> query = postRepo.findAdminPosts(pageable, keyword, pinnedOnly);
+        List<Post> posts = query.list();
 
-        List<PostResponseDTO> items = query.list().stream()
-                .map(p -> PostResponseDTO.fromEntity(p, hashtagService.getHashtagNamesByPostId(p.getId())))
+        if (posts.isEmpty()) {
+            return PageResponseDTO.of(
+                    Collections.emptyList(),
+                    query.page().index,
+                    query.page().size,
+                    query.count(),
+                    query.pageCount()
+            );
+        }
+
+        List<UUID> postIds = posts.stream()
+                .map(Post::getId)
+                .toList();
+        Map<UUID, List<String>> hashtagsByPost = hashtagService.getHashtagNamesByPostIds(postIds);
+        Map<UUID, List<AdminPostMediaDTO>> mediaByPost = postMediaRepo.findByPostIds(postIds).stream()
+                .collect(Collectors.groupingBy(
+                        media -> media.getPost().getId(),
+                        Collectors.mapping(AdminPostMediaDTO::fromEntity, Collectors.toList())
+                ));
+        Map<UUID, Long> reportsByPost = reportRepo.countPostReportsByTargetIds(postIds);
+
+        List<AdminPostResponseDTO> items = posts.stream()
+                .map(post -> new AdminPostResponseDTO(
+                        post.getId(),
+                        new AdminPostAuthorDTO(
+                                post.getAuthor().getId(),
+                                post.getAuthor().getUsername(),
+                                post.getAuthor().getAvatar_url(),
+                                post.getAuthor().getRole()
+                        ),
+                        post.getContent(),
+                        post.getPrivacy(),
+                        mediaByPost.getOrDefault(post.getId(), Collections.emptyList()),
+                        hashtagsByPost.getOrDefault(post.getId(), Collections.emptyList()),
+                        post.getCreatedAt(),
+                        post.getUpdatedAt(),
+                        post.isPinned(),
+                        post.is_edited(),
+                        new AdminPostMetricsDTO(
+                                post.getLike_count(),
+                                post.getComment_count(),
+                                reportsByPost.getOrDefault(post.getId(), 0L)
+                        )
+                ))
                 .toList();
 
         return PageResponseDTO.of(items, query.page().index, query.page().size, query.count(), query.pageCount());

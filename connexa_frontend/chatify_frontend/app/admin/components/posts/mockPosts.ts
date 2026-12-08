@@ -1,6 +1,8 @@
-import { AdminPost, PaginatedPostsResponse, PostFilterParams } from './types';
+import { AdminPost, AdminPostFilterParams, PaginatedPostsResponse } from './types';
 
-export let MOCK_POSTS_DATABASE: AdminPost[] = [
+type MockAdminPost = AdminPost & { deletedAt?: string | null };
+
+export const MOCK_POSTS_DATABASE: MockAdminPost[] = [
   {
     id: "post-101",
     author: {
@@ -12,18 +14,21 @@ export let MOCK_POSTS_DATABASE: AdminPost[] = [
     content: "📢 THÔNG BÁO HỆ THỐNG: Mạng xã hội Connexa chính thức nâng cấp tính năng Phòng Chat và Kiểm duyệt nội dung tự động. Mọi thắc mắc xin liên hệ quản trị viên.",
     media: [
       {
+        id: "media-101-0",
         url: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=800&q=80",
         type: "IMAGE",
+        displayOrder: 0,
       },
     ],
     createdAt: "2026-10-18T08:30:00Z",
+    updatedAt: "2026-10-18T08:30:00Z",
+    isEdited: false,
+    hashtags: [],
     visibility: "PUBLIC",
-    moderationStatus: "ACTIVE",
     isPinned: true,
     metrics: {
       likes: 342,
       comments: 58,
-      shares: 41,
       reportsCount: 0,
     },
   },
@@ -38,22 +43,27 @@ export let MOCK_POSTS_DATABASE: AdminPost[] = [
     content: "Cuối tuần cùng nhóm bạn đi cắm trại ở Ba Vì. Thời tiết mát mẻ dễ chịu vô cùng, mọi người đã lên kế hoạch gì cho ngày mai chưa?",
     media: [
       {
+        id: "media-102-0",
         url: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80",
         type: "IMAGE",
+        displayOrder: 0,
       },
       {
+        id: "media-102-1",
         url: "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=800&q=80",
         type: "IMAGE",
+        displayOrder: 1,
       },
     ],
     createdAt: "2026-10-18T07:15:00Z",
+    updatedAt: "2026-10-18T07:15:00Z",
+    isEdited: false,
+    hashtags: [],
     visibility: "PUBLIC",
-    moderationStatus: "ACTIVE",
     isPinned: false,
     metrics: {
       likes: 128,
       comments: 24,
-      shares: 3,
       reportsCount: 0,
     },
   },
@@ -68,13 +78,14 @@ export let MOCK_POSTS_DATABASE: AdminPost[] = [
     content: "💥 CƠ HỘI ĐẦU TƯ LỢI NHUẬN 300% MỖI NGÀY! Inbox ngay số Zalo 0988xxxxxx để nhận mã rút tiền miễn phí, số lượng có hạn anh em nhanh tay!",
     media: [],
     createdAt: "2026-10-18T06:40:00Z",
+    updatedAt: "2026-10-18T06:40:00Z",
+    isEdited: false,
+    hashtags: [],
     visibility: "PUBLIC",
-    moderationStatus: "FLAGGED",
     isPinned: false,
     metrics: {
       likes: 3,
       comments: 15,
-      shares: 0,
       reportsCount: 6,
     },
   },
@@ -89,18 +100,21 @@ export let MOCK_POSTS_DATABASE: AdminPost[] = [
     content: "Review nhanh laptop mới sắm để làm đồ án tốt nghiệp: bàn phím gõ êm, màn hình 2K sắc nét, pin dùng tầm 7 tiếng. Anh em có cần bài chi tiết không?",
     media: [
       {
+        id: "media-104-0",
         url: "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=800&q=80",
         type: "IMAGE",
+        displayOrder: 0,
       },
     ],
     createdAt: "2026-10-17T20:10:00Z",
+    updatedAt: "2026-10-17T20:10:00Z",
+    isEdited: false,
+    hashtags: [],
     visibility: "FRIENDS_ONLY",
-    moderationStatus: "ACTIVE",
     isPinned: false,
     metrics: {
       likes: 95,
       comments: 18,
-      shares: 2,
       reportsCount: 0,
     },
   },
@@ -115,18 +129,21 @@ export let MOCK_POSTS_DATABASE: AdminPost[] = [
     content: "Thanh lý vé concert Blackpink giá sốc chỉ 500k/vé, chuyển khoản trước giữ chỗ ngay. Cam kết vé thật 100%.",
     media: [
       {
+        id: "media-105-0",
         url: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=800&q=80",
         type: "IMAGE",
+        displayOrder: 0,
       },
     ],
     createdAt: "2026-10-17T18:22:00Z",
+    updatedAt: "2026-10-17T18:22:00Z",
+    isEdited: false,
+    hashtags: [],
     visibility: "PUBLIC",
-    moderationStatus: "HIDDEN",
     isPinned: false,
     metrics: {
       likes: 2,
       comments: 9,
-      shares: 0,
       reportsCount: 4,
     },
   },
@@ -141,18 +158,21 @@ export let MOCK_POSTS_DATABASE: AdminPost[] = [
     content: "Vừa hoàn thành bộ UI/UX mới cho ứng dụng mobile. Xin ý kiến góp ý của các bạn làm design về phối màu và font chữ nhé!",
     media: [
       {
+        id: "media-106-0",
         url: "https://images.unsplash.com/photo-1581291518655-9523c932deb2?auto=format&fit=crop&w=800&q=80",
         type: "IMAGE",
+        displayOrder: 0,
       },
     ],
     createdAt: "2026-10-17T15:05:00Z",
+    updatedAt: "2026-10-17T15:05:00Z",
+    isEdited: false,
+    hashtags: [],
     visibility: "PUBLIC",
-    moderationStatus: "ACTIVE",
     isPinned: false,
     metrics: {
       likes: 210,
       comments: 42,
-      shares: 19,
       reportsCount: 0,
     },
   },
@@ -167,13 +187,14 @@ export let MOCK_POSTS_DATABASE: AdminPost[] = [
     content: "Bài học rút ra sau 6 tháng thực tập lập trình: Học hỏi từ đồng nghiệp, luôn viết unit test cẩn thận và đừng ngại hỏi khi bị tắc giải pháp.",
     media: [],
     createdAt: "2026-10-17T11:45:00Z",
+    updatedAt: "2026-10-17T11:45:00Z",
+    isEdited: false,
+    hashtags: [],
     visibility: "PUBLIC",
-    moderationStatus: "ACTIVE",
     isPinned: false,
     metrics: {
       likes: 180,
       comments: 31,
-      shares: 12,
       reportsCount: 0,
     },
   },
@@ -188,27 +209,33 @@ export let MOCK_POSTS_DATABASE: AdminPost[] = [
     content: "Nội dung chửi bới kích động, xúc phạm các thành viên trong nhóm học tập gây mất đoàn kết.",
     media: [],
     createdAt: "2026-10-17T09:12:00Z",
+    updatedAt: "2026-10-17T09:12:00Z",
+    isEdited: false,
+    hashtags: [],
     visibility: "PUBLIC",
-    moderationStatus: "FLAGGED",
     isPinned: false,
     metrics: {
       likes: 1,
       comments: 44,
-      shares: 0,
       reportsCount: 8,
     },
   },
 ];
 
-export function getMockPaginatedPosts(params: PostFilterParams): PaginatedPostsResponse {
-  const page = params.page ?? 0;
-  const size = params.size ?? 6;
+export function getMockPaginatedPosts(params: AdminPostFilterParams): PaginatedPostsResponse {
+  const page = params.page;
+  const size = params.size;
   const keyword = (params.keyword || "").trim().toLowerCase();
-  const status = params.status || "ALL";
   const pinnedOnly = params.pinnedOnly ?? false;
 
   // Lọc chỉ những bài viết chưa bị xóa mềm
-  let filtered = MOCK_POSTS_DATABASE.filter((p) => !p.deletedAt);
+  let filtered = MOCK_POSTS_DATABASE
+    .filter((p) => !p.deletedAt)
+    .sort((a, b) => {
+      if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+      const createdAtOrder = b.createdAt.localeCompare(a.createdAt);
+      return createdAtOrder || b.id.localeCompare(a.id);
+    });
 
   // Lọc theo từ khóa tìm kiếm (nội dung hoặc tên tác giả)
   if (keyword) {
@@ -217,11 +244,6 @@ export function getMockPaginatedPosts(params: PostFilterParams): PaginatedPostsR
         p.content.toLowerCase().includes(keyword) ||
         p.author.username.toLowerCase().includes(keyword)
     );
-  }
-
-  // Lọc theo trạng thái kiểm duyệt
-  if (status !== "ALL") {
-    filtered = filtered.filter((p) => p.moderationStatus === status);
   }
 
   // Lọc chỉ bài đã ghim
@@ -253,23 +275,10 @@ export function mockTogglePinPost(postId: string, isPinned: boolean): AdminPost 
   return null;
 }
 
-export function mockUpdatePostModerationStatus(
-  postId: string,
-  status: 'ACTIVE' | 'HIDDEN' | 'FLAGGED'
-): AdminPost | null {
-  const target = MOCK_POSTS_DATABASE.find((p) => p.id === postId);
-  if (target) {
-    target.moderationStatus = status;
-    return { ...target };
-  }
-  return null;
-}
-
 export function mockSoftDeletePost(postId: string): boolean {
   const target = MOCK_POSTS_DATABASE.find((p) => p.id === postId);
   if (target) {
     target.deletedAt = new Date().toISOString();
-    target.moderationStatus = 'HIDDEN';
     target.isPinned = false;
     return true;
   }

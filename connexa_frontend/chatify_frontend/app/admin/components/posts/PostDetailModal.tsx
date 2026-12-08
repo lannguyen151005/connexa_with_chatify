@@ -7,7 +7,6 @@ interface PostDetailModalProps {
   post: AdminPost | null;
   onClose: () => void;
   onTogglePin: (post: AdminPost) => void;
-  onToggleHide: (post: AdminPost) => void;
   onDelete: (post: AdminPost) => void;
   onNavigateReports?: () => void;
 }
@@ -16,7 +15,6 @@ export default function PostDetailModal({
   post,
   onClose,
   onTogglePin,
-  onToggleHide,
   onDelete,
   onNavigateReports,
 }: PostDetailModalProps) {
@@ -95,9 +93,13 @@ export default function PostDetailModal({
                   <span className="flex items-center gap-1">
                     <i className="fas fa-globe text-slate-400"></i> Công khai
                   </span>
-                ) : (
+                ) : post.visibility === 'FRIENDS_ONLY' ? (
                   <span className="flex items-center gap-1">
                     <i className="fas fa-user-group text-slate-400"></i> Bạn bè
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-1">
+                    <i className="fas fa-lock text-slate-400"></i> Riêng tư
                   </span>
                 )}
               </span>
@@ -110,6 +112,12 @@ export default function PostDetailModal({
             </div>
           </div>
 
+          {post.isEdited && (
+            <p className="text-[11px] text-slate-400">
+              Đã chỉnh sửa: {new Date(post.updatedAt).toLocaleString('vi-VN')}
+            </p>
+          )}
+
           {/* Report Alert Banner (if any) */}
           {post.metrics.reportsCount > 0 && (
             <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between gap-3 text-xs">
@@ -120,7 +128,7 @@ export default function PostDetailModal({
                     Bài viết có {post.metrics.reportsCount} lượt báo cáo vi phạm
                   </span>
                   <span className="text-rose-600 text-[11px]">
-                    Người dùng đã khiếu nại nội dung này với quản trị viên.
+                    Đã có báo cáo liên quan đến nội dung này.
                   </span>
                 </div>
               </div>
@@ -169,8 +177,21 @@ export default function PostDetailModal({
             )}
           </div>
 
+          {post.hashtags.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {post.hashtags.map((hashtag) => (
+                <span
+                  key={hashtag}
+                  className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-full"
+                >
+                  #{hashtag}
+                </span>
+              ))}
+            </div>
+          )}
+
           {/* Metrics Summary Strip */}
-          <div className="grid grid-cols-4 gap-3 text-center">
+          <div className="grid grid-cols-3 gap-3 text-center">
             <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-100">
               <span className="text-[11px] font-medium text-slate-400 block">Lượt thích</span>
               <span className="text-sm font-bold text-slate-700">
@@ -181,12 +202,6 @@ export default function PostDetailModal({
               <span className="text-[11px] font-medium text-slate-400 block">Bình luận</span>
               <span className="text-sm font-bold text-slate-700">
                 💬 {post.metrics.comments.toLocaleString()}
-              </span>
-            </div>
-            <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-100">
-              <span className="text-[11px] font-medium text-slate-400 block">Chia sẻ</span>
-              <span className="text-sm font-bold text-slate-700">
-                🔄 {post.metrics.shares.toLocaleString()}
               </span>
             </div>
             <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-100">
@@ -212,19 +227,6 @@ export default function PostDetailModal({
             >
               <i className="fas fa-thumbtack text-amber-500"></i>
               <span>{post.isPinned ? "Bỏ ghim" : "Ghim đầu Feed"}</span>
-            </button>
-
-            {/* Action: Toggle Hide */}
-            <button
-              onClick={() => onToggleHide(post)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                post.moderationStatus === 'HIDDEN'
-                  ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              <i className={`fas ${post.moderationStatus === 'HIDDEN' ? 'fa-eye text-emerald-600' : 'fa-eye-slash text-slate-500'}`}></i>
-              <span>{post.moderationStatus === 'HIDDEN' ? "Hiện lại" : "Ẩn bài"}</span>
             </button>
 
             {/* Action: Soft Delete */}

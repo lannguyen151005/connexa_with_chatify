@@ -1,15 +1,15 @@
 "use client";
 
 import React, { useEffect, useState, useCallback } from 'react';
+import { isAxiosError } from 'axios';
 import toast from 'react-hot-toast';
 import Swal from 'sweetalert2';
-import { AdminPost, PaginatedPostsResponse, PostFilterParams } from './types';
+import { AdminPost, AdminPostFilterParams, PaginatedPostsResponse } from './types';
 import {
   fetchAdminPosts,
   isPostsMockEnabled,
   softDeletePostApi,
   togglePinPostApi,
-  updatePostModerationStatusApi,
 } from './postService';
 import PostFilterBar from './PostFilterBar';
 import PostTable from './PostTable';
@@ -26,11 +26,10 @@ export default function PostManageView({ onNavigateTab }: PostManageViewProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedPost, setSelectedPost] = useState<AdminPost | null>(null);
 
-  const [filterParams, setFilterParams] = useState<PostFilterParams>({
+  const [filterParams, setFilterParams] = useState<AdminPostFilterParams>({
     page: 0,
     size: 6,
     keyword: '',
-    status: 'ALL',
     pinnedOnly: false,
   });
 
@@ -40,12 +39,15 @@ export default function PostManageView({ onNavigateTab }: PostManageViewProps) {
     try {
       const res = await fetchAdminPosts(filterParams);
       setData(res);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Lỗi tải bài viết:", err);
+      const responseMessage = isAxiosError<{ message?: string }>(err)
+        ? err.response?.data?.message
+        : undefined;
       // Khi không bật mock: hiện lỗi thật, không tự ý nạp mock data
       setErrorMessage(
-        err?.response?.data?.message ||
-        err?.message ||
+        responseMessage ||
+        (err instanceof Error ? err.message : undefined) ||
         "Không thể kết nối đến API Backend Quarkus (/api/admin/posts)."
       );
     } finally {
@@ -57,11 +59,19 @@ export default function PostManageView({ onNavigateTab }: PostManageViewProps) {
     loadPosts();
   }, [loadPosts]);
 
-  const handleFilterChange = (newParams: Partial<PostFilterParams>) => {
-    setFilterParams((prev) => ({
-      ...prev,
-      ...newParams,
-    }));
+  const handleFilterChange = (newParams: Partial<AdminPostFilterParams>) => {
+    setFilterParams((prev) => {
+      const keywordChanged = newParams.keyword !== undefined
+        && newParams.keyword.trim() !== (prev.keyword || '');
+      const pinnedFilterChanged = newParams.pinnedOnly !== undefined
+        && newParams.pinnedOnly !== (prev.pinnedOnly ?? false);
+
+      return {
+        ...prev,
+        ...newParams,
+        ...(keywordChanged || pinnedFilterChanged ? { page: 0 } : {}),
+      };
+    });
   };
 
   // Hành động: Ghim / Bỏ ghim bài viết
@@ -87,35 +97,8 @@ export default function PostManageView({ onNavigateTab }: PostManageViewProps) {
           setSelectedPost((prev) => (prev ? { ...prev, isPinned: nextPinState } : null));
         }
       }
-    } catch (error) {
+    } catch {
       toast.error("Không thể thay đổi trạng thái ghim bài viết!");
-    }
-  };
-
-  // Hành động: Ẩn / Hiện bài viết
-  const handleToggleHide = async (post: AdminPost) => {
-    const nextStatus = post.moderationStatus === 'HIDDEN' ? 'ACTIVE' : 'HIDDEN';
-    try {
-      const updated = await updatePostModerationStatusApi(post.id, nextStatus);
-      if (updated) {
-        toast.success(
-          nextStatus === 'HIDDEN'
-            ? `Đã ẩn bài viết #${post.id} khỏi Bảng tin!`
-            : `Đã cho phép hiển thị lại bài viết #${post.id}!`
-        );
-        setData((prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            items: prev.items.map((p) => (p.id === post.id ? { ...p, moderationStatus: nextStatus } : p)),
-          };
-        });
-        if (selectedPost && selectedPost.id === post.id) {
-          setSelectedPost((prev) => (prev ? { ...prev, moderationStatus: nextStatus } : null));
-        }
-      }
-    } catch (error) {
-      toast.error("Không thể cập nhật trạng thái kiểm duyệt!");
     }
   };
 
@@ -146,7 +129,7 @@ export default function PostManageView({ onNavigateTab }: PostManageViewProps) {
           // Tải lại trang hiện tại
           loadPosts();
         }
-      } catch (error) {
+      } catch {
         toast.error("Lỗi khi xóa bài viết!");
       }
     }
@@ -269,12 +252,6 @@ export default function PostManageView({ onNavigateTab }: PostManageViewProps) {
           <p className="text-xs text-slate-500 max-w-sm mx-auto mb-5">
             Không có bài viết nào phù hợp với từ khóa tìm kiếm hoặc bộ lọc hiện tại.
           </p>
-          <button
-            onClick={() => handleFilterChange({ keyword: '', status: 'ALL', pinnedOnly: false, page: 0 })}
-            className="px-4 py-2 text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-full transition-all cursor-pointer"
-          >
-            Đặt lại bộ lọc
-          </button>
         </div>
       )}
 
@@ -285,7 +262,6 @@ export default function PostManageView({ onNavigateTab }: PostManageViewProps) {
             posts={data.items}
             onViewDetail={(post) => setSelectedPost(post)}
             onTogglePin={handleTogglePin}
-            onToggleHide={handleToggleHide}
             onDelete={handleDeletePost}
             onNavigateReports={handleNavigateReports}
           />
@@ -336,7 +312,6 @@ export default function PostManageView({ onNavigateTab }: PostManageViewProps) {
           post={selectedPost}
           onClose={() => setSelectedPost(null)}
           onTogglePin={handleTogglePin}
-          onToggleHide={handleToggleHide}
           onDelete={handleDeletePost}
           onNavigateReports={handleNavigateReports}
         />

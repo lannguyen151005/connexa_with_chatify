@@ -10,6 +10,7 @@ import io.quarkus.panache.common.Page;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.Locale;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -281,13 +282,32 @@ public class PostRepo implements PanacheRepositoryBase<Post, UUID> {
                 .page(page);
     }
 
-    public PanacheQuery<Post> findAdminPosts(Page page) {
-        return find("""
+    public PanacheQuery<Post> findAdminPosts(Page page, String keyword, boolean pinnedOnly) {
+        StringBuilder query = new StringBuilder("""
                 select p
                 from Post p
+                left join fetch p.author
                 where p.isDeleted = false
-                order by p.isPinned desc, p.createdAt desc, p.id desc
-                """).page(page);
+                """);
+        Map<String, Object> parameters = new HashMap<>();
+
+        if (pinnedOnly) {
+            query.append(" and p.isPinned = :pinned");
+            parameters.put("pinned", true);
+        }
+
+        if (keyword != null && !keyword.isBlank()) {
+            query.append("""
+                     and (
+                        lower(p.content) like :keyword
+                        or lower(p.author.username) like :keyword
+                    )
+                    """);
+            parameters.put("keyword", "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%");
+        }
+
+        query.append(" order by p.isPinned desc, p.createdAt desc, p.id desc");
+        return find(query.toString(), parameters).page(page);
     }
 
     /**

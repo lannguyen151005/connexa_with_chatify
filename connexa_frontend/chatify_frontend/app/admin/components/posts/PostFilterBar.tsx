@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useEffect, useState } from 'react';
-import { PostFilterParams, PostModerationStatus } from './types';
+import { AdminPostFilterParams } from './types';
 
 interface PostFilterBarProps {
-  filterParams: PostFilterParams;
-  onFilterChange: (newParams: Partial<PostFilterParams>) => void;
+  filterParams: AdminPostFilterParams;
+  onFilterChange: (newParams: Partial<AdminPostFilterParams>) => void;
   onRefresh: () => void;
   isLoading: boolean;
 }
@@ -21,26 +21,30 @@ export default function PostFilterBar({
   // Debounce search input (350ms)
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (searchTerm !== filterParams.keyword) {
-        onFilterChange({ keyword: searchTerm, page: 0 });
+      const keyword = searchTerm.trim();
+      if (keyword !== (filterParams.keyword || '')) {
+        onFilterChange({ keyword, page: 0 });
       }
     }, 350);
     return () => clearTimeout(timer);
   }, [searchTerm, filterParams.keyword, onFilterChange]);
 
-  const activeTab = filterParams.pinnedOnly
-    ? 'PINNED'
-    : (filterParams.status || 'ALL');
+  const activeTab = filterParams.pinnedOnly ? 'PINNED' : 'ALL';
 
-  const handleSelectTab = (tab: PostModerationStatus | 'ALL' | 'PINNED') => {
+  const handleSelectTab = (tab: 'ALL' | 'PINNED') => {
     if (tab === 'PINNED') {
-      onFilterChange({ pinnedOnly: true, status: 'ALL', page: 0 });
+      onFilterChange({ pinnedOnly: true, page: 0 });
     } else {
-      onFilterChange({ pinnedOnly: false, status: tab, page: 0 });
+      onFilterChange({ pinnedOnly: false, page: 0 });
     }
   };
 
-  const pillClass = (tab: PostModerationStatus | 'ALL' | 'PINNED') => {
+  const handleResetFilters = () => {
+    setSearchTerm('');
+    onFilterChange({ keyword: '', pinnedOnly: false, page: 0 });
+  };
+
+  const pillClass = (tab: 'ALL' | 'PINNED') => {
     const isSelected = activeTab === tab;
     return `px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
       isSelected
@@ -74,6 +78,14 @@ export default function PostFilterBar({
 
         {/* Action Button: Refresh */}
         <div className="flex items-center gap-2 self-end sm:self-auto">
+          {(filterParams.keyword || filterParams.pinnedOnly) && (
+            <button
+              onClick={handleResetFilters}
+              className="px-3.5 py-2 text-xs font-bold text-slate-600 bg-white hover:bg-slate-100 rounded-full border border-slate-200 transition-all cursor-pointer"
+            >
+              Xóa bộ lọc
+            </button>
+          )}
           <button
             onClick={onRefresh}
             disabled={isLoading}
@@ -93,30 +105,6 @@ export default function PostFilterBar({
           className={pillClass('ALL')}
         >
           <span>Tất cả bài viết</span>
-        </button>
-
-        <button
-          onClick={() => handleSelectTab('ACTIVE')}
-          className={pillClass('ACTIVE')}
-        >
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-          <span>Đang hiển thị</span>
-        </button>
-
-        <button
-          onClick={() => handleSelectTab('FLAGGED')}
-          className={pillClass('FLAGGED')}
-        >
-          <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-          <span>Bị báo cáo vi phạm</span>
-        </button>
-
-        <button
-          onClick={() => handleSelectTab('HIDDEN')}
-          className={pillClass('HIDDEN')}
-        >
-          <span className="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-          <span>Đã ẩn</span>
         </button>
 
         <button

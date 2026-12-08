@@ -237,8 +237,11 @@ public class AdminController {
     @GET
     @Path("/posts")
     public Response getAdminPosts(@QueryParam("page") @DefaultValue("0") int page,
-                                  @QueryParam("size") @DefaultValue("10") int size) {
-        PageResponseDTO<PostResponseDTO> result = postService.getAdminPosts(page, size);
+                                  @QueryParam("size") @DefaultValue("10") int size,
+                                  @QueryParam("keyword") String keyword,
+                                  @QueryParam("pinnedOnly") @DefaultValue("false") boolean pinnedOnly) {
+        PageResponseDTO<AdminPostResponseDTO> result =
+                postService.getAdminPosts(page, size, keyword, pinnedOnly);
         return Response.ok(ApiResponse.success("Lấy danh sách bài viết quản trị thành công", result)).build();
     }
 

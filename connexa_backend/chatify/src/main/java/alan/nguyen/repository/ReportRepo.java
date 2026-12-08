@@ -14,10 +14,34 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.HashMap;
 import java.util.UUID;
 
 @ApplicationScoped
 public class ReportRepo implements PanacheRepositoryBase<Report, UUID> {
+
+    public Map<UUID, Long> countPostReportsByTargetIds(List<UUID> postIds) {
+        if (postIds == null || postIds.isEmpty()) {
+            return Map.of();
+        }
+
+        List<Object[]> rows = getEntityManager().createQuery("""
+                select r.targetId, count(r.id)
+                from Report r
+                where r.targetType = :targetType
+                  and r.targetId in :targetIds
+                group by r.targetId
+                """, Object[].class)
+                .setParameter("targetType", ReportTargetType.POST)
+                .setParameter("targetIds", postIds)
+                .getResultList();
+
+        Map<UUID, Long> counts = new HashMap<>();
+        for (Object[] row : rows) {
+            counts.put((UUID) row[0], (Long) row[1]);
+        }
+        return counts;
+    }
 
     public boolean hasPendingReport(UUID reporterId, ReportTargetType targetType, UUID targetId) {
         return count("reporter.id = ?1 and targetType = ?2 and targetId = ?3 and status = ?4",
