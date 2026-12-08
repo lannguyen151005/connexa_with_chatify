@@ -19,11 +19,7 @@ const menuItems = [
     label: "Xu hướng",
     tab: "trending" as const,
   },
-  {
-    icon: "fas fa-cog",
-    label: "Cài đặt",
-    tab: null,
-  },
+  
 ];
 
 interface SidebarProps {

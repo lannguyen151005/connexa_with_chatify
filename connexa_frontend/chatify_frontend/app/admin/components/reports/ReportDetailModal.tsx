@@ -267,14 +267,14 @@ export default function ReportDetailModal({
               </button>
 
               {/* Option 2: Warn user */}
-              <button
+              {/* <button
                 disabled={isSubmitting}
                 onClick={() => handleResolveAction('WARN_USER')}
                 className="px-4 py-2 rounded-full text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white transition-all cursor-pointer shadow-xs disabled:opacity-50 flex items-center gap-1.5"
               >
                 <i className="fas fa-triangle-exclamation text-[11px]"></i>
                 <span>Cảnh cáo tài khoản</span>
-              </button>
+              </button> */}
 
               {/* Option 3: Lock user 7 days */}
               {report.targetAuthor && (
