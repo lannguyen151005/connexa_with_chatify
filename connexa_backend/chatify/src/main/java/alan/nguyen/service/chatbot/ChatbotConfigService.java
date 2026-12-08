@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public class ChatbotConfigService {
 
     private final AtomicBoolean isEnabled = new AtomicBoolean(true);
-    private final AtomicLong tokensUsed = new AtomicLong(15420);
+    private final AtomicLong tokensUsed = new AtomicLong(0);
 
     public boolean isBotActive() {
         return isEnabled.get();

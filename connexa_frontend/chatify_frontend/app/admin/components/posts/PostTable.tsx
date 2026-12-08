@@ -1,13 +1,12 @@
 "use client";
 
 import React from 'react';
-import { AdminPost, PostModerationStatus } from './types';
+import { AdminPost } from './types';
 
 interface PostTableProps {
   posts: AdminPost[];
   onViewDetail: (post: AdminPost) => void;
   onTogglePin: (post: AdminPost) => void;
-  onToggleHide: (post: AdminPost) => void;
   onDelete: (post: AdminPost) => void;
   onNavigateReports?: () => void;
 }
@@ -16,36 +15,9 @@ export default function PostTable({
   posts,
   onViewDetail,
   onTogglePin,
-  onToggleHide,
   onDelete,
   onNavigateReports,
 }: PostTableProps) {
-  const statusBadge = (status: PostModerationStatus) => {
-    switch (status) {
-      case 'ACTIVE':
-        return (
-          <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-            Đang hiển thị
-          </span>
-        );
-      case 'FLAGGED':
-        return (
-          <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 inline-flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>
-            Bị báo cáo
-          </span>
-        );
-      case 'HIDDEN':
-        return (
-          <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200 inline-flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-            Đã ẩn
-          </span>
-        );
-    }
-  };
-
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
       <div className="overflow-x-auto">
@@ -55,7 +27,7 @@ export default function PostTable({
               <th className="py-3.5 px-4 w-[220px]">Tác giả</th>
               <th className="py-3.5 px-4">Nội dung & Media</th>
               <th className="py-3.5 px-4 w-[160px] text-center">Tương tác</th>
-              <th className="py-3.5 px-4 w-[150px] text-center">Trạng thái</th>
+              <th className="py-3.5 px-4 w-[150px] text-center">Ghim bài viết</th>
               <th className="py-3.5 px-4 w-[140px] text-right">Hành động</th>
             </tr>
           </thead>
@@ -142,7 +114,11 @@ export default function PostTable({
                         </span>
                         <span className="text-slate-300">•</span>
                         <span className="text-[10px] text-slate-500 font-medium">
-                          {post.visibility === 'PUBLIC' ? 'Công khai' : 'Bạn bè'}
+                          {post.visibility === 'PUBLIC'
+                            ? 'Công khai'
+                            : post.visibility === 'FRIENDS_ONLY'
+                              ? 'Bạn bè'
+                              : 'Riêng tư'}
                         </span>
                       </div>
                     </div>
@@ -177,11 +153,15 @@ export default function PostTable({
                 {/* 4. TRẠNG THÁI & GHIM */}
                 <td className="py-3.5 px-4 align-middle text-center">
                   <div className="flex flex-col items-center gap-1.5">
-                    {statusBadge(post.moderationStatus)}
                     {post.isPinned && (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1">
                         <i className="fas fa-thumbtack text-amber-500 text-[9px]"></i>
                         Đã ghim
+                      </span>
+                    )}
+                    {!post.isPinned && (
+                      <span className="text-[10px] font-medium text-slate-400">
+                        Chưa ghim
                       </span>
                     )}
                   </div>
@@ -210,19 +190,6 @@ export default function PostTable({
                       title={post.isPinned ? "Bỏ ghim bài viết" : "Ghim bài lên đầu Feed"}
                     >
                       <i className="fas fa-thumbtack text-xs"></i>
-                    </button>
-
-                    {/* Hide / Unhide */}
-                    <button
-                      onClick={() => onToggleHide(post)}
-                      className={`w-7 h-7 rounded-full flex items-center justify-center transition-all cursor-pointer shadow-2xs ${
-                        post.moderationStatus === 'HIDDEN'
-                          ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'
-                          : 'bg-slate-100 text-slate-500 hover:text-slate-800 hover:bg-slate-200'
-                      }`}
-                      title={post.moderationStatus === 'HIDDEN' ? "Hiện lại bài viết" : "Ẩn bài viết"}
-                    >
-                      <i className={`fas ${post.moderationStatus === 'HIDDEN' ? 'fa-eye' : 'fa-eye-slash'} text-xs`}></i>
                     </button>
 
                     {/* Soft Delete */}

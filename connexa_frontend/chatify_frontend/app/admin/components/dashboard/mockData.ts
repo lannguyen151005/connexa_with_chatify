@@ -10,8 +10,8 @@ export const MOCK_DASHBOARD_DATA: DashboardData = {
     totalPosts: 3450,
     totalInteractions: 18920,
     pendingReports: 3,
-    usersGrowthText: "+12 thành viên hôm nay",
-    postsGrowthText: "+8.4% tuần này",
+    usersGrowth: { current7Days: 12, previous7Days: 8 },
+    postsGrowth: { current7Days: 470, previous7Days: 433 },
   },
   chartData: [
     { date: "12/10", messages: 1120, posts: 320, interactions: 1840 },
@@ -62,7 +62,5 @@ export const MOCK_DASHBOARD_DATA: DashboardData = {
   aiMonitor: {
     isBotEnabled: true,
     botTokensUsed: 24850,
-    latencyMs: 48,
-    isLiveConnected: false, // Rõ ràng là demo/chưa nối backend
   },
 };

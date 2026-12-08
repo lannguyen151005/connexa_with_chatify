@@ -130,12 +130,14 @@ export default function DashboardView({ onNavigateTab }: DashboardViewProps) {
 
       {/* KHỐI 2: BIỂU ĐỒ HOẠT ĐỘNG (8/12) & PHÂN BỔ NỘI DUNG (4/12) */}
       <div className="grid grid-cols-12 gap-5">
-        <div className="col-span-12 lg:col-span-8">
+        <div className={`col-span-12 ${data.contentDistribution.length > 0 ? 'lg:col-span-8' : 'lg:col-span-12'}`}>
           <ActivityChart data={data.chartData} isMock={data.isMock} />
         </div>
-        <div className="col-span-12 lg:col-span-4">
-          <ContentDistribution items={data.contentDistribution} isMock={data.isMock} />
-        </div>
+        {data.contentDistribution.length > 0 && (
+          <div className="col-span-12 lg:col-span-4">
+            <ContentDistribution items={data.contentDistribution} isMock={data.isMock} />
+          </div>
+        )}
       </div>
 
       {/* KHỐI 3: TRỢ LÝ AI CHARLES (6/12) & BÁO CÁO VI PHẠM KHẨN CẤP (6/12) */}

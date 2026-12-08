@@ -530,7 +530,54 @@ Yêu cầu người dùng đăng nhập với vai trò `ADMIN` (`@RolesAllowed("
 - **Query Parameters**:
   - `page` (int, default: 0)
   - `size` (int, default: 10, max: 50)
-- **Response Success (200 OK)**: Cấu trúc phân trang `PageResponseDTO<PostResponseDTO>` liệt kê tất cả bài viết chưa bị xóa mềm, sắp xếp theo `isPinned DESC, createdAt DESC`.
+  - `keyword` (String, optional): Tìm không phân biệt hoa/thường trong nội dung bài viết hoặc username tác giả. Giá trị rỗng/chỉ có khoảng trắng được bỏ qua.
+  - `pinnedOnly` (boolean, default: false): `true` chỉ lấy bài viết đã ghim; `false` hoặc không truyền không lọc theo trạng thái ghim.
+- **Response Success (200 OK)**: `ApiResponse<PageResponseDTO<AdminPostResponseDTO>>`, liệt kê bài viết chưa bị xóa mềm, sắp xếp theo `isPinned DESC, createdAt DESC`.
+  ```json
+  {
+    "success": true,
+    "message": "Lấy danh sách bài viết quản trị thành công",
+    "data": {
+      "items": [
+        {
+          "id": "c1f7b8a2-3e4d-4a1b-9f2c-1a2b3c4d5e6f",
+          "author": {
+            "id": "d2e8c9b3-4f5a-4b1c-8d3e-2b3c4d5e6f7a",
+            "username": "nguyen_van_a",
+            "avatarUrl": "https://example.com/avatar.jpg",
+            "role": "ADMIN"
+          },
+          "content": "Nội dung bài viết",
+          "visibility": "PUBLIC",
+          "media": [
+            {
+              "id": "e3f9d0c4-5a6b-4c2d-9e4f-3c4d5e6f7a8b",
+              "url": "https://example.com/post.jpg",
+              "type": "IMAGE",
+              "displayOrder": 0
+            }
+          ],
+          "hashtags": ["connexa"],
+          "createdAt": "2026-10-20T14:30:00",
+          "updatedAt": "2026-10-20T14:30:00",
+          "isPinned": false,
+          "isEdited": false,
+          "metrics": {
+            "likes": 12,
+            "comments": 3,
+            "reportsCount": 1
+          }
+        }
+      ],
+      "page": 0,
+      "size": 10,
+      "total_elements": 1,
+      "total_pages": 1,
+      "is_last": true
+    }
+  }
+  ```
+  `likes` và `comments` lấy từ bộ đếm hiện có trên bài viết; `reportsCount` đếm các báo cáo có `targetType = POST` cho bài viết đó. API không trả `shares` hoặc trạng thái kiểm duyệt vì hiện chưa có nguồn dữ liệu tương ứng. API bài viết thông thường tiếp tục dùng `PostResponseDTO`.
 
 ---
 

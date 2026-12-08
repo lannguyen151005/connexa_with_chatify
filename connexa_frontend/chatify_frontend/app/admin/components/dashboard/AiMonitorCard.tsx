@@ -25,7 +25,7 @@ export default function AiMonitorCard({ data, isMock }: AiMonitorCardProps) {
           ? "Đã kích hoạt Trợ lý Charles AI"
           : "Đã tạm dừng Trợ lý Charles AI"
       );
-    } catch (error) {
+    } catch {
       toast.error("Không thể kết nối đến Backend Quarkus để đổi trạng thái Bot!");
     } finally {
       setIsUpdating(false);
@@ -51,16 +51,10 @@ export default function AiMonitorCard({ data, isMock }: AiMonitorCardProps) {
             </div>
           </div>
 
-          {/* Connection Status Badge */}
-          {(!data.isLiveConnected || isMock) ? (
+          {isMock && (
             <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
-              <i className="fas fa-plug-circle-exclamation mr-1"></i>
-              Demo / Chưa kết nối thật
-            </span>
-          ) : (
-            <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0 flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              Live Backend
+              <i className="fas fa-flask mr-1"></i>
+              Demo
             </span>
           )}
         </div>
@@ -97,31 +91,16 @@ export default function AiMonitorCard({ data, isMock }: AiMonitorCardProps) {
         </div>
 
         {/* Metrics Grid */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3">
           <div className="p-3 bg-white border border-slate-200/80 rounded-xl">
             <span className="text-[11px] font-medium text-slate-500 block mb-1">
-              Token đã sử dụng hôm nay
+              Ước tính token từ khi Backend khởi động
             </span>
             <span className="text-lg font-extrabold text-slate-800">
               {data.botTokensUsed.toLocaleString()}
             </span>
             <span className="text-[10px] text-slate-400 block mt-0.5">
-              Hạn mức: 50,000 / ngày
-            </span>
-          </div>
-
-          <div className="p-3 bg-white border border-slate-200/80 rounded-xl">
-            <span className="text-[11px] font-medium text-slate-500 block mb-1">
-              Độ trễ phản hồi API
-            </span>
-            <div className="flex items-baseline gap-1">
-              <span className="text-lg font-extrabold text-emerald-600">
-                ~{data.latencyMs}
-              </span>
-              <span className="text-xs font-medium text-slate-400">ms</span>
-            </div>
-            <span className="text-[10px] text-emerald-600 font-semibold block mt-0.5">
-              Tốc độ tối ưu
+              Bộ đếm trong bộ nhớ; được ước tính từ độ dài nội dung
             </span>
           </div>
         </div>

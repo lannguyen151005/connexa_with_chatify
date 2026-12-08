@@ -1,24 +1,22 @@
-export type PostModerationStatus = 'ACTIVE' | 'HIDDEN' | 'FLAGGED';
-
-export type PostVisibility = 'PUBLIC' | 'FRIENDS_ONLY';
+export type PostVisibility = 'PUBLIC' | 'FRIENDS_ONLY' | 'PRIVATE';
 
 export interface PostMediaItem {
+  id: string;
   url: string;
   type: 'IMAGE' | 'VIDEO';
-  thumbnailUrl?: string;
+  displayOrder: number;
 }
 
 export interface PostAuthor {
   id: string;
   username: string;
   avatarUrl: string | null;
-  role: string;
+  role: 'USER' | 'ADMIN';
 }
 
 export interface PostMetrics {
   likes: number;
   comments: number;
-  shares: number;
   reportsCount: number;
 }
 
@@ -26,13 +24,23 @@ export interface AdminPost {
   id: string;
   author: PostAuthor;
   content: string;
-  media: PostMediaItem[];
-  createdAt: string;
   visibility: PostVisibility;
-  moderationStatus: PostModerationStatus;
+  media: PostMediaItem[];
+  hashtags: string[];
+  createdAt: string;
+  updatedAt: string;
   isPinned: boolean;
+  isEdited: boolean;
   metrics: PostMetrics;
-  deletedAt?: string | null;
+}
+
+export interface AdminPostsApiPage {
+  items: AdminPost[];
+  page: number;
+  size: number;
+  total_elements: number;
+  total_pages: number;
+  is_last: boolean;
 }
 
 export interface PaginatedPostsResponse {
@@ -44,10 +52,9 @@ export interface PaginatedPostsResponse {
   isMock?: boolean;
 }
 
-export interface PostFilterParams {
-  page?: number;
-  size?: number;
+export interface AdminPostFilterParams {
+  page: number;
+  size: number;
   keyword?: string;
-  status?: PostModerationStatus | 'ALL';
   pinnedOnly?: boolean;
 }

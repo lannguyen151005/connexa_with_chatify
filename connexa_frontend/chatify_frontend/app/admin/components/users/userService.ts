@@ -30,7 +30,7 @@ export const fetchAdminUsers = async (
 
   // Chuẩn hóa dữ liệu trả về từ Quarkus sang AdminUser
   const mappedList: AdminUser[] = rawList.map((item) => {
-    const isLocked = Boolean(item.is_locked || item.isLocked || item.status === 'LOCKED');
+    const isLocked = Boolean(item._locked || item.is_locked || item.isLocked || item.status === 'LOCKED');
     const isDeleted = item.username === 'Người dùng đã xóa';
     const status = isDeleted ? 'DELETED' : (isLocked ? 'LOCKED' : 'ACTIVE');
 

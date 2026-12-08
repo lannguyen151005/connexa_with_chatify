@@ -1,6 +1,7 @@
 package alan.nguyen.service;
 
 import alan.nguyen.dto.PageResponseDTO;
+import alan.nguyen.dto.admin.AdminPostResponseDTO;
 import alan.nguyen.dto.connexa.post.CreatePostRequestDTO;
 import alan.nguyen.dto.connexa.post.PostResponseDTO;
 import alan.nguyen.dto.connexa.post.UpdatePostRequestDTO;
@@ -47,7 +48,7 @@ public interface PostService {
     /**
      * Lấy danh sách bài viết dành cho Admin quản lý/kiểm duyệt
      */
-    PageResponseDTO<PostResponseDTO> getAdminPosts(int page, int size);
+    PageResponseDTO<AdminPostResponseDTO> getAdminPosts(int page, int size, String keyword, boolean pinnedOnly);
 
 
     PageResponseDTO<PostResponseDTO> getNewPosts(UUID currentUserId, int page, int size);
