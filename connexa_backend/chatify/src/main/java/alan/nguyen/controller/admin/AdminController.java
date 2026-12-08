@@ -1,6 +1,7 @@
 package alan.nguyen.controller.admin;
 
 import alan.nguyen.common.ApiResponse;
+import alan.nguyen.common.ReportSource;
 import alan.nguyen.common.ReportStatus;
 import alan.nguyen.common.ReportTargetType;
 import alan.nguyen.dto.PageResponseDTO;
@@ -15,6 +16,7 @@ import alan.nguyen.service.MessageService;
 import alan.nguyen.service.PostService;
 import alan.nguyen.service.ReportService;
 import alan.nguyen.service.UserService;
+import alan.nguyen.service.chatbot.ChatbotConfigService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -27,7 +29,9 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import java.util.UUID;
@@ -71,12 +75,23 @@ public class AdminController {
     @Inject
     ObjectMapper objectMapper;
 
+    @Inject
+    ChatbotConfigService chatbotConfigService;
+
+    // Phục vụ backward-compatibility cho ChatWebSocket
+    private static ChatbotConfigService staticConfigService;
+
+    @Inject
+    void initStatic(ChatbotConfigService configService) {
+        staticConfigService = configService;
+    }
+
     // Biến tạm lưu trạng thái Bot (Trong thực tế nên lưu vào Database bảng `SystemConfig`)
     private static boolean isCharlesEnabled = true;
     private static long charlesTokensUsed = 15420; // Giả lập số lượng token đã dùng
 
     public static boolean isBotActive() {
-        return isCharlesEnabled;
+        return staticConfigService != null ? staticConfigService.isBotActive() : true;
     }
 
     @GET
@@ -100,9 +115,10 @@ public class AdminController {
         // Chỉ số Dashboard Mức 2: số đơn báo cáo đang chờ xử lý
         long pendingReports = reportRepo.count("status = ?1", ReportStatus.PENDING);
         response.put("pendingReports", pendingReports);
+        response.set("recentReports", objectMapper.valueToTree(reportService.getRecentPendingReports(5)));
 
-        response.put("isBotEnabled", isCharlesEnabled);
-        response.put("botTokensUsed", charlesTokensUsed);
+        response.put("isBotEnabled", chatbotConfigService.isBotActive());
+        response.put("botTokensUsed", chatbotConfigService.getTokensUsed());
 
         // 2. Tạo dữ liệu giả lập cho biểu đồ 7 ngày (Bạn có thể Query DB group by Date thật sau)
         ArrayNode chartData = objectMapper.createArrayNode();
@@ -127,10 +143,69 @@ public class AdminController {
     @Path("/bot/toggle")
     public Response toggleBot(Map<String, Boolean> request) {
         if (request.containsKey("enabled")) {
-            isCharlesEnabled = request.get("enabled");
+            chatbotConfigService.setBotActive(request.get("enabled"));
             return Response.ok().build();
         }
         return Response.status(Response.Status.BAD_REQUEST).build();
+    }
+
+    // Cấu hình Charles AI (in-memory) cho trang Admin AI Settings
+    private static volatile String aiSystemPrompt = "Bạn là Charles - Trợ lý ảo AI chính thức của mạng xã hội Connexa (tích hợp hệ thống nhắn tin Chatify).";
+    private static volatile double aiTemperature = 0.0;
+    private static volatile int aiMaxTokens = 1500;
+    private static volatile long aiDailyTokenLimit = 50000L;
+
+    @GET
+    @Path("/ai/config")
+    public Response getAiConfig() {
+        ObjectNode node = objectMapper.createObjectNode();
+        node.put("isBotEnabled", chatbotConfigService.isBotActive());
+        node.put("modelName", "qwen/qwen3.8-27b (Groq)");
+        node.put("systemPrompt", aiSystemPrompt);
+        node.put("temperature", aiTemperature);
+        node.put("maxTokens", aiMaxTokens);
+        node.put("tokensUsedToday", chatbotConfigService.getTokensUsed());
+        node.put("dailyTokenLimit", aiDailyTokenLimit);
+        node.put("latencyMs", 320);
+        node.put("isLiveConnected", true);
+        node.put("updatedAt", Instant.now().toString());
+        return Response.ok(node).build();
+    }
+
+    @PUT
+    @Path("/ai/config")
+    public Response updateAiConfig(Map<String, Object> updates) {
+        if (updates != null) {
+            if (updates.get("systemPrompt") instanceof String s) {
+                aiSystemPrompt = s;
+            }
+            if (updates.get("temperature") instanceof Number n) {
+                aiTemperature = n.doubleValue();
+            }
+            if (updates.get("maxTokens") instanceof Number n) {
+                aiMaxTokens = n.intValue();
+            }
+            if (updates.get("dailyTokenLimit") instanceof Number n) {
+                aiDailyTokenLimit = n.longValue();
+            }
+        }
+        return getAiConfig();
+    }
+
+    @GET
+    @Path("/system/bad-words")
+    public Response getBadWords() {
+        return Response.ok(Map.of(
+                "words", List.of(),
+                "action", "FLAG_FOR_REVIEW",
+                "scope", List.of("POST", "COMMENT")
+        )).build();
+    }
+
+    @GET
+    @Path("/system/announcements")
+    public Response getAnnouncements() {
+        return Response.ok(List.of()).build();
     }
 
     @GET
@@ -180,10 +255,13 @@ public class AdminController {
     public Response getAdminReports(
             @QueryParam("status") ReportStatus status,
             @QueryParam("targetType") ReportTargetType targetType,
+            @QueryParam("source") ReportSource source,
+            @QueryParam("keyword") String keyword,
             @QueryParam("page") @DefaultValue("0") int page,
             @QueryParam("size") @DefaultValue("10") int size
     ) {
-        PageResponseDTO<AdminReportResponseDTO> result = reportService.getAdminReports(status, targetType, page, size);
+        PageResponseDTO<AdminReportResponseDTO> result =
+                reportService.getAdminReports(status, targetType, source, keyword, page, size);
         return Response.ok(ApiResponse.success("Lấy danh sách báo cáo vi phạm thành công", result)).build();
     }
 

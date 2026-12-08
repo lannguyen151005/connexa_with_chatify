@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { IChatMessage, BOT_METADATA } from './types';
-import { mockGenerateReply } from './chatbotMockService';
+import { askChatbot } from './chatbotService';
 import { ChatbotWindow } from './ChatbotWindow';
 
 const STORAGE_KEY_PREFIX = 'connexa_charles_chat_';
@@ -74,8 +74,8 @@ export const ChatbotWidget: React.FC = () => {
     setIsLoading(true);
 
     try {
-      // Gọi service giả lập (sau này thay bằng API thật)
-      const replyContent = await mockGenerateReply(trimmed, 900);
+      // Gọi API Quarkus Backend tích hợp Groq AI (kèm lịch sử hội thoại nhiều lượt)
+      const { reply: replyContent, isError } = await askChatbot(trimmed, messages);
 
       const botMsgId = typeof crypto !== 'undefined' && crypto.randomUUID
         ? crypto.randomUUID()
@@ -86,7 +86,7 @@ export const ChatbotWidget: React.FC = () => {
         sender: 'bot',
         content: replyContent,
         timestamp: Date.now(),
-        status: 'success',
+        status: isError ? 'error' : 'success',
       };
 
       setMessages((prev) => [...prev.slice(-(MAX_STORED_MESSAGES - 1)), botMessage]);
@@ -100,7 +100,7 @@ export const ChatbotWidget: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [isLoading, isOpen, isMinimized]);
+  }, [messages, isLoading, isOpen, isMinimized]);
 
   // 4. Xóa lịch sử cuộc trò chuyện
   const handleClearChat = useCallback(() => {
