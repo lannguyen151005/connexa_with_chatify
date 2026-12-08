@@ -7,10 +7,7 @@ import alan.nguyen.common.ReportTargetType;
 import alan.nguyen.dto.PageResponseDTO;
 import alan.nguyen.dto.admin.*;
 import alan.nguyen.dto.connexa.post.PostResponseDTO;
-import alan.nguyen.repository.PostCommentRepo;
-import alan.nguyen.repository.PostReactionRepo;
-import alan.nguyen.repository.PostRepo;
-import alan.nguyen.repository.ReportRepo;
+import alan.nguyen.service.AdminDashboardService;
 import alan.nguyen.service.ConversationService;
 import alan.nguyen.service.MessageService;
 import alan.nguyen.service.PostService;
@@ -18,7 +15,6 @@ import alan.nguyen.service.ReportService;
 import alan.nguyen.service.UserService;
 import alan.nguyen.service.chatbot.ChatbotConfigService;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
@@ -30,9 +26,7 @@ import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.List;
-import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import java.util.UUID;
 
@@ -55,19 +49,10 @@ public class AdminController {
     PostService postService;
 
     @Inject
+    AdminDashboardService adminDashboardService;
+
+    @Inject
     ReportService reportService;
-
-    @Inject
-    PostRepo postRepo;
-
-    @Inject
-    PostCommentRepo postCommentRepo;
-
-    @Inject
-    PostReactionRepo postReactionRepo;
-
-    @Inject
-    ReportRepo reportRepo;
 
     @Inject
     JsonWebToken jwt;
@@ -97,46 +82,9 @@ public class AdminController {
     @GET
     @Path("/dashboard")
     public Response getDashboardData() {
-        ObjectNode response = objectMapper.createObjectNode();
-
-        response.put("totalUsers", userService.countAllUsers());
-        response.put("totalRooms", conversationService.countAllConversations());
-        response.put("totalMessagesToday", messageService.countMessagesToday());
-
-        // Chỉ số Dashboard Mức 1: bài viết và tương tác chưa bị xóa mềm
-        long totalPosts = postRepo.count("isDeleted = false");
-        long activeComments = postCommentRepo.count("isDeleted = false and post.isDeleted = false");
-        long activeReactions = postReactionRepo.count("post.isDeleted = false");
-        long totalInteractions = activeComments + activeReactions;
-
-        response.put("totalPosts", totalPosts);
-        response.put("totalInteractions", totalInteractions);
-
-        // Chỉ số Dashboard Mức 2: số đơn báo cáo đang chờ xử lý
-        long pendingReports = reportRepo.count("status = ?1", ReportStatus.PENDING);
-        response.put("pendingReports", pendingReports);
-        response.set("recentReports", objectMapper.valueToTree(reportService.getRecentPendingReports(5)));
-
-        response.put("isBotEnabled", chatbotConfigService.isBotActive());
-        response.put("botTokensUsed", chatbotConfigService.getTokensUsed());
-
-        // 2. Tạo dữ liệu giả lập cho biểu đồ 7 ngày (Bạn có thể Query DB group by Date thật sau)
-        ArrayNode chartData = objectMapper.createArrayNode();
-        LocalDate today = LocalDate.now();
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM");
-        
-        // Tạo data lùi về 7 ngày trước
-        int[] dummyMessages = {120, 250, 180, 400, 310, 560, (int) messageService.countMessagesToday()};
-        for (int i = 6; i >= 0; i--) {
-            ObjectNode dayNode = objectMapper.createObjectNode();
-            dayNode.put("date", today.minusDays(i).format(formatter));
-            dayNode.put("messages", dummyMessages[6 - i]);
-            chartData.add(dayNode);
-        }
-        
-        response.set("chartData", chartData);
-
-        return Response.ok(response).build();
+        return Response.ok(ApiResponse.success(
+                "Lấy dữ liệu Dashboard thành công",
+                adminDashboardService.getDashboardData())).build();
     }
 
     @POST

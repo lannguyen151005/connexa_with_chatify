@@ -614,7 +614,7 @@ public class AdminTier2ReportsTest {
                 .get("/api/admin/dashboard")
                 .then()
                 .statusCode(200)
-                .body("recentReports.id", hasItem(aiReportId.toString()))
-                .body("recentReports.reporterName", hasItem("AI Kiểm duyệt"));
+                .body("data.recentReports.id", hasItem(aiReportId.toString()))
+                .body("data.recentReports.reporterName", hasItem("AI Kiểm duyệt"));
     }
 }

@@ -48,6 +48,7 @@ export interface PostInfo {
   media_list?: PostMedia[];
   like_count: number;
   comment_count: number;
+  isPinned: boolean;
 }
 
 export interface PostComment {

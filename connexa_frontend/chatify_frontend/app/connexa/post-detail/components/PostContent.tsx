@@ -50,9 +50,20 @@ export default function PostContent({
           />
 
           <div className="min-w-0 flex-col flex gap-1 overflow-hidden text-left">
-            <span className="font-bold text-gray-500 truncate">
-              {post.author?.username || "Người dùng"}
-            </span>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-bold text-gray-500 truncate">
+                {post.author?.username || "Người dùng"}
+              </span>
+              {post.isPinned && (
+                <span
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700"
+                  aria-label="Bài viết đã ghim"
+                >
+                  <i className="fas fa-thumbtack text-[9px]" />
+                  Đã ghim
+                </span>
+              )}
+            </div>
             <span className="text-xs text-gray-400">
               {post.created_at
                 ? new Date(post.created_at).toLocaleString("vi-VN")

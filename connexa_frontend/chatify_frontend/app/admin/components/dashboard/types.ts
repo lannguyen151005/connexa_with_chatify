@@ -5,8 +5,13 @@ export interface KpiMetrics {
   totalPosts: number;
   totalInteractions: number;
   pendingReports: number;
-  usersGrowthText?: string;
-  postsGrowthText?: string;
+  usersGrowth: GrowthComparison;
+  postsGrowth: GrowthComparison;
+}
+
+export interface GrowthComparison {
+  current7Days: number;
+  previous7Days: number;
 }
 
 export interface ActivityDataPoint {
@@ -40,8 +45,6 @@ export interface RecentReportItem {
 export interface AiMonitorData {
   isBotEnabled: boolean;
   botTokensUsed: number;
-  latencyMs: number;
-  isLiveConnected: boolean;
 }
 
 export interface DashboardData {

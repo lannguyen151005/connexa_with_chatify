@@ -1,13 +1,37 @@
 "use client";
 
 import React from 'react';
-import { KpiMetrics } from './types';
+import { GrowthComparison, KpiMetrics } from './types';
 
 interface KpiCardsProps {
   stats: KpiMetrics;
   isMock: boolean;
   onNavigateReports?: () => void;
 }
+
+const getGrowthSummary = ({ current7Days, previous7Days }: GrowthComparison) => {
+  if (previous7Days === 0) {
+    return current7Days === 0
+      ? 'Không phát sinh trong cả hai kỳ'
+      : `+${current7Days.toLocaleString()} trong 7 ngày; kỳ trước: 0`;
+  }
+
+  const percentChange = ((current7Days - previous7Days) / previous7Days) * 100;
+  const sign = percentChange > 0 ? '+' : '';
+  return `${sign}${percentChange.toFixed(1)}% so với 7 ngày trước`;
+};
+
+const getGrowthColor = ({ current7Days, previous7Days }: GrowthComparison) => {
+  if (current7Days > previous7Days) return 'text-emerald-600';
+  if (current7Days < previous7Days) return 'text-rose-600';
+  return 'text-slate-500';
+};
+
+const getGrowthIcon = ({ current7Days, previous7Days }: GrowthComparison) => {
+  if (current7Days > previous7Days) return 'fa-arrow-trend-up';
+  if (current7Days < previous7Days) return 'fa-arrow-trend-down';
+  return 'fa-minus';
+};
 
 export default function KpiCards({ stats, isMock, onNavigateReports }: KpiCardsProps) {
   return (
@@ -35,9 +59,9 @@ export default function KpiCards({ stats, isMock, onNavigateReports }: KpiCardsP
           </h3>
           <span className="text-xs font-medium text-slate-400">người</span>
         </div>
-        <p className="text-xs font-semibold text-emerald-600 flex items-center gap-1">
-          <i className="fas fa-arrow-trend-up"></i>
-          <span>{stats.usersGrowthText || "+12 hôm nay"}</span>
+        <p className={`text-xs font-semibold flex items-center gap-1 ${getGrowthColor(stats.usersGrowth)}`}>
+          <i className={`fas ${getGrowthIcon(stats.usersGrowth)}`}></i>
+          <span>{getGrowthSummary(stats.usersGrowth)}</span>
         </p>
       </div>
 
@@ -64,9 +88,9 @@ export default function KpiCards({ stats, isMock, onNavigateReports }: KpiCardsP
           </h3>
           <span className="text-xs font-medium text-slate-400">bài đăng</span>
         </div>
-        <p className="text-xs font-semibold text-indigo-600 flex items-center gap-1">
-          <i className="fas fa-arrow-trend-up"></i>
-          <span>{stats.postsGrowthText || "+8.4% tuần này"}</span>
+        <p className={`text-xs font-semibold flex items-center gap-1 ${getGrowthColor(stats.postsGrowth)}`}>
+          <i className={`fas ${getGrowthIcon(stats.postsGrowth)}`}></i>
+          <span>{getGrowthSummary(stats.postsGrowth)}</span>
         </p>
       </div>
 

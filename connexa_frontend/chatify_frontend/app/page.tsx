@@ -8,6 +8,7 @@ import { FriendWidget } from "./connexa/components/FriendWidget";
 import Header from "./connexa/components/Header";
 import PostCard from "./connexa/components/PostCard";
 import Sidebar from "./connexa/components/Sidebar";
+import type { PostInfo } from "./connexa/post-detail/types/post";
 import api from "./utils/api";
 import { jwtDecode } from "jwt-decode";
 
@@ -19,6 +20,21 @@ interface Friend {
 }
 
 type FeedMode = "feed" | "discover" | "trending";
+
+type FeedApiPost = Omit<PostInfo, "isPinned"> & {
+  isPinned: unknown;
+};
+
+interface FeedApiPage {
+  items: FeedApiPost[];
+  page: number;
+  total_pages: number;
+  is_last: boolean;
+}
+
+interface FeedApiResponse {
+  data: FeedApiPage;
+}
 
 export default function ConnexaHomePage() {
   const router = useRouter();
@@ -35,7 +51,7 @@ export default function ConnexaHomePage() {
   const activeTabRef = useRef<FeedMode>("feed");
 
   // Posts
-  const [postList, setPostList] = useState<any[]>([]);
+  const [postList, setPostList] = useState<PostInfo[]>([]);
   const [page, setPage] = useState(0);
   const [isLoadingPosts, setIsLoadingPosts] = useState(false);
   const [hasMorePosts, setHasMorePosts] = useState(true);
@@ -81,7 +97,7 @@ export default function ConnexaHomePage() {
           : "/api/v1/posts/feed";
 
       const [response] = await Promise.all([
-        api.get(endpoint, {
+        api.get<FeedApiResponse>(endpoint, {
           params: {
             page: currentPage,
             size: 10,
@@ -93,7 +109,8 @@ export default function ConnexaHomePage() {
       // Bỏ qua kết quả nếu người dùng đã chuyển tab
       if (mode !== activeTabRef.current) return;
 
-      const items = response.data?.data?.items;
+      const pageData = response.data.data;
+      const items = pageData?.items;
 
       if (!Array.isArray(items)) {
         hasMoreRef.current = false;
@@ -101,26 +118,37 @@ export default function ConnexaHomePage() {
         return;
       }
 
+      const newPosts: PostInfo[] = items.map((post) => {
+        if (typeof post.isPinned !== "boolean") {
+          throw new Error("Feed API trả về isPinned không phải boolean.");
+        }
+
+        return {
+          ...post,
+          isPinned: post.isPinned,
+        };
+      });
+
       setPostList((prev) => {
         // Tránh thêm bài viết trùng ID
         const existingIds = new Set(
           prev.map((post) => post.id)
         );
 
-        const newPosts = items.filter(
-          (post: any) => !existingIds.has(post.id)
-        );
+        const uniquePosts = newPosts.filter((post) => {
+          if (existingIds.has(post.id)) return false;
+          existingIds.add(post.id);
+          return true;
+        });
 
-        return [...prev, ...newPosts];
+        return [...prev, ...uniquePosts];
       });
 
-      pageRef.current = currentPage + 1;
+      pageRef.current = pageData.page + 1;
       setPage(pageRef.current);
 
-      if (items.length < 10) {
-        hasMoreRef.current = false;
-        setHasMorePosts(false);
-      }
+      hasMoreRef.current = !pageData.is_last;
+      setHasMorePosts(!pageData.is_last);
     } catch (error) {
       if (mode === activeTabRef.current) {
         console.error("Lỗi lấy danh sách bài viết:", error);

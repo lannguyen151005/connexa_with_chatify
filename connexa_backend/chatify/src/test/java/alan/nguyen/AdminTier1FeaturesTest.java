@@ -21,6 +21,7 @@ import alan.nguyen.repository.UserRepo;
 import alan.nguyen.service.PostService;
 import alan.nguyen.service.UserService;
 import alan.nguyen.service.auth.JwtService;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.RestAssured;
 import jakarta.inject.Inject;
@@ -75,11 +76,13 @@ public class AdminTier1FeaturesTest {
     private Post testPost;
     private Post testAdminPost;
     private List<Post> filterTestPosts;
+    private List<UUID> feedOrderingPostIds;
 
     @BeforeEach
     @Transactional
     public void setup() {
         filterTestPosts = new ArrayList<>();
+        feedOrderingPostIds = new ArrayList<>();
         testNormalUser = new User();
         testNormalUser.setUsername("test_user_" + UUID.randomUUID().toString().substring(0, 8));
         testNormalUser.setEmail(testNormalUser.getUsername() + "@test.com");
@@ -284,6 +287,83 @@ public class AdminTier1FeaturesTest {
         return post;
     }
 
+    @Test
+    @DisplayName("Newsfeed serializes pinned state as boolean and keeps pinned posts first across pages")
+    public void testFeedPinnedSerializationAndPaginationOrder() {
+        String contentMarker = "feed-order-" + UUID.randomUUID();
+        QuarkusTransaction.requiringNew().run(() -> {
+            User author = userRepo.findById(testNormalUser.getId());
+            for (int index = 0; index < 22; index++) {
+                boolean pinned = index < 12;
+                Post post = Post.builder()
+                        .author(author)
+                        .content(contentMarker + "-" + index)
+                        .privacy(alan.nguyen.common.PostPrivacy.PUBLIC)
+                        .isPinned(pinned)
+                        .isDeleted(false)
+                        .build();
+                postRepo.persist(post);
+                feedOrderingPostIds.add(post.getId());
+            }
+        });
+
+        String userToken = jwtService.generateJwt(testNormalUser.getId(), SystemRole.USER.name());
+        List<Map<String, Object>> firstPage = getFeedPage(userToken, 0);
+        List<Map<String, Object>> secondPage = getFeedPage(userToken, 1);
+        List<Map<String, Object>> thirdPage = getFeedPage(userToken, 2);
+
+        List<Map<String, Object>> feedPosts = Stream.of(firstPage, secondPage, thirdPage)
+                .flatMap(List::stream)
+                .filter(post -> feedOrderingPostIds.contains(UUID.fromString((String) post.get("id"))))
+                .toList();
+
+        assertEquals(22, feedPosts.size());
+        assertEquals(22, feedPosts.stream().map(post -> post.get("id")).distinct().count());
+
+        for (Map<String, Object> post : feedPosts) {
+            assertInstanceOf(Boolean.class, post.get("isPinned"), "Feed JSON: " + post);
+            assertEquals(post.get("_pinned"), post.get("isPinned"));
+            assertEquals(post.get("pinned"), post.get("isPinned"));
+        }
+
+        List<Map<String, Object>> markerFirstPage = firstPage.stream()
+                .filter(post -> feedOrderingPostIds.contains(UUID.fromString((String) post.get("id"))))
+                .toList();
+        List<Map<String, Object>> markerSecondPage = secondPage.stream()
+                .filter(post -> feedOrderingPostIds.contains(UUID.fromString((String) post.get("id"))))
+                .toList();
+        assertEquals(10, markerFirstPage.size());
+        assertTrue(markerFirstPage.stream().allMatch(post -> Boolean.TRUE.equals(post.get("isPinned"))));
+        assertEquals(2, markerSecondPage.stream()
+                .filter(post -> Boolean.TRUE.equals(post.get("isPinned")))
+                .count());
+
+        List<Map<String, Object>> pageTwoPinned = secondPage.stream()
+                .filter(post -> Boolean.TRUE.equals(post.get("isPinned")))
+                .toList();
+        List<Map<String, Object>> pageTwoUnpinned = secondPage.stream()
+                .filter(post -> Boolean.FALSE.equals(post.get("isPinned")))
+                .toList();
+        if (!pageTwoUnpinned.isEmpty()) {
+            assertTrue(secondPage.indexOf(pageTwoPinned.get(pageTwoPinned.size() - 1))
+                    < secondPage.indexOf(pageTwoUnpinned.get(0)));
+        }
+    }
+
+    private List<Map<String, Object>> getFeedPage(String token, int page) {
+        return RestAssured.given()
+                .header("Authorization", "Bearer " + token)
+                .queryParam("page", page)
+                .queryParam("size", 10)
+                .when()
+                .get("/api/v1/posts/feed")
+                .then()
+                .statusCode(200)
+                .extract()
+                .jsonPath()
+                .getList("data.items");
+    }
+
     @AfterEach
     @Transactional
     public void cleanup() {
@@ -300,6 +380,9 @@ public class AdminTier1FeaturesTest {
             if (post.getId() != null) {
                 postRepo.deleteById(post.getId());
             }
+        }
+        for (UUID postId : feedOrderingPostIds) {
+            postRepo.deleteById(postId);
         }
         if (testNormalUser != null && testNormalUser.getId() != null) {
             userRepo.deleteById(testNormalUser.getId());
