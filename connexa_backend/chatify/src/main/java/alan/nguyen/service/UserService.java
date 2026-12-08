@@ -6,6 +6,7 @@ import alan.nguyen.dto.chatify.user.RegisterRequestDTO;
 import alan.nguyen.dto.chatify.user.UpdateProfileDTO;
 import alan.nguyen.dto.chatify.user.UserDTO;
 import alan.nguyen.dto.connexa.user.ProfileDetailDTO;
+import alan.nguyen.dto.connexa.user.UpdateProfileRequestDTO;
 import alan.nguyen.entity.Friendship;
 import alan.nguyen.entity.User;
 import alan.nguyen.repository.FriendshipRepo;
@@ -14,6 +15,7 @@ import alan.nguyen.service.impl.PostServiceImpl;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 
@@ -143,15 +145,7 @@ public class UserService {
     }
 
     public Response getProfile(UUID userId) {
-        // UUID myUserId = UUID.fromString(jwt.getSubject());
-        // if(!userId.equals(myUserId))
-        // return Response.serverError()
-        // .entity(
-        // Map.of(
-        // "message",
-        // "unauthorize"
-        // )
-        // ).build();
+
         return userRepo.getProfile(userId);
     }
 
@@ -281,5 +275,23 @@ public class UserService {
         result.requestStatus = friendship != null ? friendship.getStatus() : null;
 
         return result;
+    }
+
+
+    @Transactional
+    public UpdateProfileRequestDTO updateProfile(UUID currentUserId, UpdateProfileRequestDTO dto) {
+        User existingUser = userRepo.findById(currentUserId);
+        if(existingUser==null)
+            throw new NotFoundException("User not found!");
+
+        if (dto.avatarUrl != null && !dto.avatarUrl.isBlank()) {
+            existingUser.setAvatar_url(dto.avatarUrl);
+        }
+        if (dto.birthday != null) {
+            existingUser.setBirthday(dto.birthday);
+        }
+        existingUser.setNote(dto.note);
+
+        return dto;
     }
 }

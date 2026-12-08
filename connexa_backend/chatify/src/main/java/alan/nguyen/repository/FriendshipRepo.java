@@ -11,6 +11,7 @@ import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -143,4 +144,34 @@ public class FriendshipRepo
         );
     }
 
+    public List<UUID> getFriendIds(UUID userId) {
+
+        return em.createQuery("""
+        SELECT CASE
+            WHEN f.sender.id = :userId
+            THEN f.receiver.id
+            ELSE f.sender.id
+        END
+        FROM Friendship f
+        WHERE (
+            f.sender.id = :userId
+            OR f.receiver.id = :userId
+        )
+        AND f.status = :status
+        """, UUID.class)
+                .setParameter("userId", userId)
+                .setParameter(
+                        "status",
+                        FriendRequestStatus.ACCEPTED
+                )
+                .getResultList();
+    }
+
+    public PanacheQuery<Friendship> findIncomingRequests(UUID userId) {
+        return find(
+                "receiver.id = ?1 and status = ?2 order by createdAt desc",
+                userId,
+                FriendRequestStatus.PENDING
+        );
+    }
 }

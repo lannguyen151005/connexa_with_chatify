@@ -7,17 +7,25 @@ import jakarta.enterprise.context.ApplicationScoped;
 @ApplicationScoped
 public class WebSocketAuthFilter {
 
-    //set the priority up to 10000 in order to activate this function first when running project
     @RouteFilter(10000)
-    public void addTokenToHeader(RoutingContext rc){
-        //get token from url (?token=....)
+    public void addTokenToHeader(RoutingContext rc) {
+
         String token = rc.request().getParam("token");
-        //check if this request is for chatting and has token.
-        if(token!=null && rc.request().path().startsWith("/chat/")){
-            // add header
-            rc.request().headers().add("Authorization", "Bearer "+token);
+
+        String path = rc.request().path();
+
+        boolean isWebSocketEndpoint =
+                path.startsWith("/chat/") ||
+                        path.equals("/ws/notifications");
+
+        if (token != null && isWebSocketEndpoint) {
+
+            rc.request().headers().add(
+                    "Authorization",
+                    "Bearer " + token
+            );
         }
-        //allow request to continue
+
         rc.next();
     }
 }

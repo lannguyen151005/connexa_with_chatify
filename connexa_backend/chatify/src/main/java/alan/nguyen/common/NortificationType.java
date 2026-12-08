@@ -1,10 +1,10 @@
 package alan.nguyen.common;
 
 public enum NortificationType {
-    LIKE_POST,
-    COMMENT_POST,
-    REPLY_POST,
-    SHARE_POST,
+    NEW_POST,
+    POST_REACTION,
+    POST_COMMENT,
     FRIEND_REQUEST,
+    FRIEND_ACCEPTED,
     SYSTEM_WARNING
 }

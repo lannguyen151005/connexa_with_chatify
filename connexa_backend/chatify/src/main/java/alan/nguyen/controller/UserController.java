@@ -5,6 +5,7 @@ import alan.nguyen.common.ApiResponse;
 import alan.nguyen.dto.chatify.user.UpdateProfileDTO;
 import alan.nguyen.dto.chatify.user.UserDTO;
 import alan.nguyen.dto.connexa.user.ProfileDetailDTO;
+import alan.nguyen.dto.connexa.user.UpdateProfileRequestDTO;
 import alan.nguyen.entity.User;
 import alan.nguyen.service.UserService;
 
@@ -72,6 +73,15 @@ public class UserController {
     @Path("/profile/{id}")
     public Response getProfileDetail(UUID id){
         ProfileDetailDTO result = userService.getProfileDetail(id);
+        return Response.ok(ApiResponse.success(result))
+                .build();
+    }
+
+    @PUT
+    @Path("/profile")
+    public Response updateProfile(UpdateProfileRequestDTO dto){
+        UUID currentUserId = UUID.fromString(jwt.getSubject());
+        UpdateProfileRequestDTO result = userService.updateProfile(currentUserId, dto);
         return Response.ok(ApiResponse.success(result))
                 .build();
     }

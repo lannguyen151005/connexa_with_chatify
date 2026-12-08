@@ -1,5 +1,6 @@
 package alan.nguyen.service.impl;
 
+import alan.nguyen.common.NortificationType;
 import alan.nguyen.dto.PageResponseDTO;
 import alan.nguyen.dto.connexa.interaction.CommentResponseDTO;
 import alan.nguyen.dto.connexa.interaction.CreateCommentRequestDTO;
@@ -13,6 +14,7 @@ import alan.nguyen.repository.PostCommentRepo;
 import alan.nguyen.repository.PostReactionRepo;
 import alan.nguyen.repository.PostRepo;
 import alan.nguyen.repository.UserRepo;
+import alan.nguyen.service.NotificationService;
 import alan.nguyen.service.PostInteractionService;
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import io.quarkus.panache.common.Page;
@@ -40,6 +42,8 @@ public class PostInteractionServiceImpl implements PostInteractionService {
 
     @Inject
     PostCommentRepo commentRepo;
+    @Inject
+    NotificationService notificationService;
 
     @Override
     @Transactional
@@ -68,6 +72,14 @@ public class PostInteractionServiceImpl implements PostInteractionService {
                     .build();
             reactionRepo.persist(newReaction);
             post.setLike_count(post.getLike_count() + 1);
+
+            notificationService.notifyUser(
+                    post.getAuthor().getId(),
+                    currentUserId,
+                    NortificationType.POST_REACTION,
+                    post.getId(),
+                    null
+            );
         }
     }
 
@@ -95,6 +107,14 @@ public class PostInteractionServiceImpl implements PostInteractionService {
 
         commentRepo.persist(comment);
         post.setComment_count(post.getComment_count() + 1);
+
+        notificationService.notifyUser(
+                post.getAuthor().getId(),
+                currentUserId,
+                NortificationType.POST_COMMENT,
+                post.getId(),
+                comment.getId()
+        );
 
         return CommentResponseDTO.fromEntity(comment);
     }
