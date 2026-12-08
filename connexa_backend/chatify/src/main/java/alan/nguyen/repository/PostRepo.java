@@ -2,6 +2,7 @@ package alan.nguyen.repository;
 
 import alan.nguyen.common.FriendRequestStatus;
 import alan.nguyen.common.PostPrivacy;
+import alan.nguyen.common.SystemRole;
 import alan.nguyen.common.util.SqlUtils;
 import alan.nguyen.entity.Post;
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
@@ -65,6 +66,10 @@ public class PostRepo implements PanacheRepositoryBase<Post, UUID> {
               and (
                   p.author.id = :currentUserId
                   or (
+                      p.author.role = :adminRole
+                      and p.privacy = :publicPrivacy
+                  )
+                  or (
                       p.privacy in (:publicPrivacy, :friendsPrivacy)
                       and exists (
                           select 1
@@ -90,6 +95,7 @@ public class PostRepo implements PanacheRepositoryBase<Post, UUID> {
             """,
                 Map.of(
                         "currentUserId", currentUserId,
+                        "adminRole", SystemRole.ADMIN,
                         "publicPrivacy", PostPrivacy.PUBLIC,
                         "friendsPrivacy", PostPrivacy.FRIENDS_ONLY,
                         "acceptedStatus", FriendRequestStatus.ACCEPTED
@@ -342,7 +348,7 @@ public class PostRepo implements PanacheRepositoryBase<Post, UUID> {
                          and f.sender.id = p.author.id)
                     )
               )
-            order by p.createdAt desc, p.id desc
+            order by p.isPinned desc, p.createdAt desc, p.id desc
             """,
                 Map.of(
                         "currentUserId", currentUserId,
@@ -360,6 +366,7 @@ public class PostRepo implements PanacheRepositoryBase<Post, UUID> {
             where p.isDeleted = false
               and p.privacy = :publicPrivacy
             order by
+                p.isPinned desc,
                 (p.like_count + p.comment_count) desc,
                 p.createdAt desc,
                 p.id desc

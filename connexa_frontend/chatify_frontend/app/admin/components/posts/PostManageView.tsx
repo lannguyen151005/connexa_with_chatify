@@ -85,16 +85,14 @@ export default function PostManageView({ onNavigateTab }: PostManageViewProps) {
             ? `Đã ghim bài viết #${post.id} lên đầu Bảng tin!`
             : `Đã bỏ ghim bài viết #${post.id}!`
         );
-        // Cập nhật state trực tiếp
-        setData((prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            items: prev.items.map((p) => (p.id === post.id ? { ...p, isPinned: nextPinState } : p)),
-          };
-        });
-        if (selectedPost && selectedPost.id === post.id) {
-          setSelectedPost((prev) => (prev ? { ...prev, isPinned: nextPinState } : null));
+        setSelectedPost((prev) =>
+          prev?.id === post.id ? { ...prev, isPinned: nextPinState } : prev
+        );
+
+        if (filterParams.page === 0) {
+          await loadPosts();
+        } else {
+          setFilterParams((prev) => ({ ...prev, page: 0 }));
         }
       }
     } catch {

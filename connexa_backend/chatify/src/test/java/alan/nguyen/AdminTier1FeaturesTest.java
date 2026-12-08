@@ -350,6 +350,138 @@ public class AdminTier1FeaturesTest {
         }
     }
 
+    @Test
+    @DisplayName("Pinned posts precede trending and discover rank without bypassing privacy filters")
+    public void testPinnedPriorityInTrendingAndDiscover() {
+        String contentMarker = "pin-modes-" + UUID.randomUUID();
+        List<UUID> pinnedIds = new ArrayList<>();
+        List<UUID> unpinnedIds = new ArrayList<>();
+        List<UUID> restrictedPostIds = new ArrayList<>();
+        QuarkusTransaction.requiringNew().run(() -> {
+            User stranger = userRepo.findById(testAdminUser.getId());
+            LocalDateTime now = LocalDateTime.now();
+
+            for (int index = 0; index < 4; index++) {
+                boolean pinned = index < 2;
+                Post post = Post.builder()
+                        .author(stranger)
+                        .content(contentMarker + "-" + index)
+                        .privacy(alan.nguyen.common.PostPrivacy.PUBLIC)
+                        .isPinned(pinned)
+                        .isDeleted(false)
+                        .like_count(pinned ? 0 : 500)
+                        .comment_count(pinned ? 0 : 500)
+                        .build();
+                postRepo.persist(post);
+                filterTestPosts.add(post);
+                (pinned ? pinnedIds : unpinnedIds).add(post.getId());
+
+                LocalDateTime createdAt = pinned
+                        ? now.minusDays(2).plusMinutes(index)
+                        : now.minusDays(1).plusMinutes(index);
+                postRepo.getEntityManager()
+                        .createNativeQuery("update posts set created_at = ?1 where id = ?2")
+                        .setParameter(1, createdAt)
+                        .setParameter(2, post.getId())
+                        .executeUpdate();
+            }
+
+            Post privatePost = Post.builder()
+                    .author(stranger)
+                    .content(contentMarker + "-private")
+                    .privacy(alan.nguyen.common.PostPrivacy.PRIVATE)
+                    .isPinned(true)
+                    .isDeleted(false)
+                    .build();
+            postRepo.persist(privatePost);
+            filterTestPosts.add(privatePost);
+
+            Post friendsOnlyPost = Post.builder()
+                    .author(stranger)
+                    .content(contentMarker + "-friends-only")
+                    .privacy(alan.nguyen.common.PostPrivacy.FRIENDS_ONLY)
+                    .isPinned(true)
+                    .isDeleted(false)
+                    .build();
+            postRepo.persist(friendsOnlyPost);
+            filterTestPosts.add(friendsOnlyPost);
+            restrictedPostIds.add(privatePost.getId());
+            restrictedPostIds.add(friendsOnlyPost.getId());
+        });
+
+        String userToken = jwtService.generateJwt(testNormalUser.getId(), SystemRole.USER.name());
+        String authorToken = jwtService.generateJwt(testAdminUser.getId(), SystemRole.ADMIN.name());
+        List<Map<String, Object>> trending = getPostPage(userToken, "/api/v1/posts/trending");
+        List<Map<String, Object>> discover = getPostPage(userToken, "/api/v1/posts/discover");
+        List<Map<String, Object>> regularFeed = getPostPage(userToken, "/api/v1/posts/feed");
+        List<Map<String, Object>> authorFeed = getPostPage(authorToken, "/api/v1/posts/feed");
+
+        assertPinnedFirst(trending, pinnedIds, unpinnedIds);
+        assertPinnedFirst(discover, pinnedIds, unpinnedIds);
+        Set<String> regularFeedIds = regularFeed.stream()
+                .map(post -> (String) post.get("id"))
+                .collect(Collectors.toSet());
+        Set<String> authorFeedIds = authorFeed.stream()
+                .map(post -> (String) post.get("id"))
+                .collect(Collectors.toSet());
+
+        assertTrue(regularFeedIds.containsAll(Stream.concat(pinnedIds.stream(), unpinnedIds.stream())
+                .map(UUID::toString)
+                .toList()));
+        assertTrue(restrictedPostIds.stream().map(UUID::toString).noneMatch(regularFeedIds::contains));
+        assertFalse(trending.stream().anyMatch(post ->
+                restrictedPostIds.stream().anyMatch(id -> id.toString().equals(post.get("id")))));
+        assertFalse(discover.stream().anyMatch(post ->
+                restrictedPostIds.stream().anyMatch(id -> id.toString().equals(post.get("id")))));
+        assertTrue(restrictedPostIds.stream().map(UUID::toString).allMatch(authorFeedIds::contains));
+    }
+
+    private List<Map<String, Object>> getPostPage(String token, String endpoint) {
+        return RestAssured.given()
+                .header("Authorization", "Bearer " + token)
+                .queryParam("page", 0)
+                .queryParam("size", 50)
+                .when()
+                .get(endpoint)
+                .then()
+                .statusCode(200)
+                .extract()
+                .jsonPath()
+                .getList("data.items");
+    }
+
+    private void assertPinnedFirst(
+            List<Map<String, Object>> posts,
+            List<UUID> pinnedIds,
+            List<UUID> unpinnedIds) {
+        List<Map<String, Object>> modePosts = posts.stream()
+                .filter(post -> {
+                    UUID id = UUID.fromString((String) post.get("id"));
+                    return pinnedIds.contains(id) || unpinnedIds.contains(id);
+                })
+                .toList();
+
+        assertEquals(pinnedIds.size() + unpinnedIds.size(), modePosts.size());
+        boolean foundUnpinned = false;
+        for (Map<String, Object> post : modePosts) {
+            assertInstanceOf(Boolean.class, post.get("isPinned"));
+            UUID id = UUID.fromString((String) post.get("id"));
+            assertEquals(pinnedIds.contains(id), post.get("isPinned"));
+            if (Boolean.FALSE.equals(post.get("isPinned"))) {
+                foundUnpinned = true;
+            } else {
+                assertFalse(foundUnpinned, "Pinned posts must remain ahead of unpinned posts");
+            }
+        }
+
+        assertEquals(
+                List.of(pinnedIds.get(1), pinnedIds.get(0), unpinnedIds.get(1), unpinnedIds.get(0)),
+                modePosts.stream()
+                        .map(post -> UUID.fromString((String) post.get("id")))
+                        .toList()
+        );
+    }
+
     private List<Map<String, Object>> getFeedPage(String token, int page) {
         return RestAssured.given()
                 .header("Authorization", "Bearer " + token)
