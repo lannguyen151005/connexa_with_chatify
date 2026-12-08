@@ -25,20 +25,23 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Dịch vụ hậu kiểm bài đăng bằng AI chạy bất đồng bộ sau khi transaction đăng/sửa bài commit thành công.
+ * Dịch vụ hậu kiểm bài đăng bằng AI chạy bất đồng bộ sau khi transaction
+ * đăng/sửa bài commit thành công.
  */
 @ApplicationScoped
 public class PostModerationService {
 
     private static final Logger LOG = Logger.getLogger(PostModerationService.class);
-    private static final String CLEAN_AFTER_EDIT_NOTE =
-            "[Cập nhật sau chỉnh sửa]: Nội dung mới không còn vượt ngưỡng vi phạm của AI, giữ đơn để Admin kiểm tra.";
+    private static final String CLEAN_AFTER_EDIT_NOTE = "[Cập nhật sau chỉnh sửa]: Nội dung mới không còn vượt ngưỡng vi phạm của AI, giữ đơn để Admin kiểm tra.";
 
     @ConfigProperty(name = "app.moderation.ai.enabled", defaultValue = "true")
     boolean aiModerationEnabled;
 
     @ConfigProperty(name = "app.moderation.ai.confidence-threshold", defaultValue = "0.70")
     double confidenceThreshold;
+
+    @Inject
+    ModerationKeywordFilter keywordFilter;
 
     @Inject
     PostModerationClassifier classifier;
@@ -70,7 +73,8 @@ public class PostModerationService {
         if (content == null || content.isBlank()) {
             return false;
         }
-        // Bỏ qua bài chỉ chứa ký tự đặc biệt/emoji không có chữ hoặc số để tránh tốn quota vô ích
+        // Bỏ qua bài chỉ chứa ký tự đặc biệt/emoji không có chữ hoặc số để tránh tốn
+        // quota vô ích
         return content.codePoints().anyMatch(Character::isLetterOrDigit);
     }
 
@@ -81,7 +85,8 @@ public class PostModerationService {
         }
 
         try {
-            PostModerationResult result = classifier.classify(event.content(), event.hashtags());
+            PostModerationResult result = keywordFilter.check(event.content(), event.hashtags())
+                    .orElseGet(() -> classifier.classify(event.content(), event.hashtags()));
             persistModerationOutcome(event, result);
         } catch (Exception e) {
             LOG.warnf(e, "AI moderation failed safely for postId=%s", event.postId());
@@ -99,13 +104,14 @@ public class PostModerationService {
                 if (post == null || post.getPrivacy() == PostPrivacy.PRIVATE) {
                     return;
                 }
-                // Nếu bài viết đã bị sửa tiếp trong lúc AI đang phân tích, nhường cho sự kiện mới hơn xử lý
+                // Nếu bài viết đã bị sửa tiếp trong lúc AI đang phân tích, nhường cho sự kiện
+                // mới hơn xử lý
                 if (!Objects.equals(post.getContent(), event.content())) {
                     return;
                 }
 
-                Optional<Report> existingPendingOpt =
-                        reportRepo.findPendingAiReport(ReportTargetType.POST, event.postId());
+                Optional<Report> existingPendingOpt = reportRepo.findPendingAiReport(ReportTargetType.POST,
+                        event.postId());
 
                 boolean shouldFlag = result.flagged() && result.confidence() >= confidenceThreshold;
                 if (shouldFlag) {
@@ -134,7 +140,8 @@ public class PostModerationService {
                         reportRepo.persist(aiReport);
                     }
                 } else if (existingPendingOpt.isPresent() && event.isUpdate()) {
-                    // Giữ nguyên đơn PENDING cũ để Admin tự xem xét, bổ sung ghi chú đã quét lại sau khi sửa
+                    // Giữ nguyên đơn PENDING cũ để Admin tự xem xét, bổ sung ghi chú đã quét lại
+                    // sau khi sửa
                     Report existing = existingPendingOpt.get();
                     String currentDetails = existing.getDetails() != null ? existing.getDetails() : "";
                     if (!currentDetails.contains(CLEAN_AFTER_EDIT_NOTE)) {
@@ -151,4 +158,3 @@ public class PostModerationService {
         }
     }
 }
-

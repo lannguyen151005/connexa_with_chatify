@@ -9,11 +9,13 @@ import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 @ApplicationScoped
 public class ChatbotService {
 
     private static final Logger LOG = Logger.getLogger(ChatbotService.class);
+    private static final Pattern THINK_TAG_PATTERN = Pattern.compile("(?is)<think>.*?</think>");
 
     @Inject
     AIService aiService;
@@ -23,12 +25,12 @@ public class ChatbotService {
 
     @ActivateRequestContext
     public String ask(String prompt) {
-        return aiService.chat(prompt);
+        return stripThinkingTags(aiService.chat(prompt));
     }
 
     @ActivateRequestContext
     public String summerize(String prompt) {
-        return aiService.summarize(prompt);
+        return stripThinkingTags(aiService.summarize(prompt));
     }
 
     /**
@@ -44,7 +46,7 @@ public class ChatbotService {
         LOG.infof("Chatbot Charles received question from user [%s]. Prompt length: %d",
                 userDisplayName != null ? userDisplayName : "Khách", prompt.length());
 
-        String reply = aiService.askAboutConnexa(prompt);
+        String reply = stripThinkingTags(aiService.askAboutConnexa(prompt));
 
         // Ước tính số tokens tiêu thụ (khoảng 4 ký tự / 1 token) để cập nhật telemetry
         long estimatedPromptTokens = Math.max(1, prompt.length() / 4);
@@ -84,5 +86,15 @@ public class ChatbotService {
         sb.append("CÂU HỎI:\n").append(request.message().trim());
 
         return sb.toString();
+    }
+
+    /**
+     * Loại bỏ thẻ &lt;think&gt;...&lt;/think&gt; của các model reasoning (như Qwen) trước khi trả về cho client
+     */
+    private String stripThinkingTags(String text) {
+        if (text == null || text.isBlank()) {
+            return text;
+        }
+        return THINK_TAG_PATTERN.matcher(text).replaceAll("").trim();
     }
 }

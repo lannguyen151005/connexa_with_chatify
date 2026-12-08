@@ -18,6 +18,7 @@ import alan.nguyen.repository.ReportRepo;
 import alan.nguyen.repository.UserRepo;
 import alan.nguyen.service.PostService;
 import alan.nguyen.service.ReportService;
+import alan.nguyen.service.moderation.ModerationKeywordFilter;
 import alan.nguyen.service.moderation.PostModerationClassifier;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.narayana.jta.QuarkusTransaction;
@@ -58,6 +59,9 @@ public class PostAiModerationTest {
 
     @Inject
     UserRepo userRepo;
+
+    @Inject
+    ModerationKeywordFilter keywordFilter;
 
     private User normalUser;
     private User adminUser;
@@ -315,5 +319,53 @@ public class PostAiModerationTest {
         assertNotNull(secondReport);
         assertNotEquals(firstReport.getId(), secondReport.getId());
         assertEquals("SCAM", secondReport.getReason());
+    }
+
+    @Test
+    @DisplayName("Tầng 1 bắt chắc từ thô tục/cờ bạc tiếng Việt có dấu, không dấu và lách luật mà không tốn LLM và không bắt nhầm")
+    public void testKeywordPreFilter_CatchesUnaccentedProfanityAndAvoidsFalsePositives() throws InterruptedException {
+        // Các mẫu vi phạm phải bị Tầng 1 bắt
+        for (String bad : List.of(
+                "dit me may",
+                "địt mẹ mày",
+                "d.i.t m.e may",
+                "dm may",
+                "cờ bạc trực tuyến đây",
+                "co bac truc tuyen day"
+        )) {
+            Optional<PostModerationResult> res = keywordFilter.check(bad, List.of());
+            assertTrue(res.isPresent(), "Phải phát hiện vi phạm ở Tầng 1 cho: " + bad);
+            assertTrue(res.get().flagged());
+            assertTrue(res.get().confidence() >= 0.95);
+        }
+
+        // Các câu bình thường dễ gây nhầm khi bỏ dấu KHÔNG được báo nhầm ở Tầng 1
+        for (String clean : List.of(
+                "các bạn lớp lớn ơi",
+                "có bác nào học vật lý không",
+                "admin gửi tài liệu cho mình nhé",
+                "chúc mừng bác đã thi đậu"
+        )) {
+            Optional<PostModerationResult> res = keywordFilter.check(clean, List.of());
+            assertTrue(res.isEmpty(), "Không được bắt nhầm câu bình thường: " + clean);
+        }
+
+        // End-to-end async: đăng bài "dit me may" phải tự tạo Report ngay dù không gọi tới LLM
+        mockBehavior = content -> PostModerationResult.clean();
+        int callsBefore = classifierCalls.get();
+
+        PostResponseDTO profanityPost = postService.createPost(normalUser.getId(), CreatePostRequestDTO.builder()
+                .content("dit me may")
+                .privacy(PostPrivacy.PUBLIC)
+                .build());
+        createdPostIds.add(profanityPost.getId());
+
+        Report flagged = waitUntil(
+                () -> reportRepo.findPendingAiReport(ReportTargetType.POST, profanityPost.getId()),
+                5000);
+        assertNotNull(flagged, "Bài 'dit me may' phải bị gắn cờ PENDING tự động");
+        assertEquals("HARASSMENT", flagged.getReason());
+        assertEquals(ReportSource.AI_MODERATION, flagged.getSource());
+        assertEquals(callsBefore, classifierCalls.get(), "Khi Tầng 1 đã bắt, không cần gọi tới LLM");
     }
 }
