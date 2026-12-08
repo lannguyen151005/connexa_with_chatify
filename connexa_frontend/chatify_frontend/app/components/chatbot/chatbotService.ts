@@ -36,19 +36,27 @@ function prepareHistoryPayload(messages: IChatMessage[]): IChatbotHistoryItem[] 
     }));
 }
 
+export interface IAskChatbotResult {
+  reply: string;
+  isError: boolean;
+}
+
 /**
  * Gửi câu hỏi đến Trợ lý Charles qua Backend Quarkus
  * @param message Nội dung câu hỏi hiện tại
  * @param history Lịch sử các tin nhắn gần nhất
- * @returns Nội dung câu trả lời dạng Markdown
+ * @returns Kết quả phản hồi dạng Markdown kèm cờ isError
  */
 export async function askChatbot(
   message: string,
   history: IChatMessage[] = []
-): Promise<string> {
+): Promise<IAskChatbotResult> {
   const trimmedMessage = message.trim();
   if (!trimmedMessage) {
-    return 'Xin lỗi, câu hỏi của bạn đang để trống. Hãy nhập điều bạn muốn hỏi nhé!';
+    return {
+      reply: 'Xin lỗi, câu hỏi của bạn đang để trống. Hãy nhập điều bạn muốn hỏi nhé!',
+      isError: true,
+    };
   }
 
   const payload: IChatbotAskRequest = {
@@ -66,14 +74,17 @@ export async function askChatbot(
     );
 
     if (response.data && response.data.success && response.data.data?.reply) {
-      return response.data.data.reply;
+      return { reply: response.data.data.reply, isError: false };
     }
 
     if (response.data && !response.data.success && response.data.message) {
-      return response.data.message;
+      return { reply: response.data.message, isError: true };
     }
 
-    return 'Trợ lý Charles đã tiếp nhận nhưng chưa có câu trả lời phù hợp. Vui lòng thử lại!';
+    return {
+      reply: 'Trợ lý Charles đã tiếp nhận nhưng chưa có câu trả lời phù hợp. Vui lòng thử lại!',
+      isError: true,
+    };
   } catch (error: any) {
     console.warn('[ChatbotService] API call failed, handling error/fallback:', error);
 
@@ -85,38 +96,46 @@ export async function askChatbot(
 
       // 503 Service Unavailable (Admin tắt bot hoặc Groq AI tạm ngừng)
       if (status === 503) {
-        return (
-          customMessage ||
-          '⚠️ **Trợ lý Charles hiện đang tạm tắt để bảo trì hệ thống.**\n\nBạn vui lòng quay lại sau ít phút hoặc tiếp tục trải nghiệm các tính năng khác của Connexa nhé!'
-        );
+        return {
+          reply:
+            customMessage ||
+            '⚠️ **Trợ lý Charles hiện đang tạm tắt để bảo trì hệ thống.**\n\nBạn vui lòng quay lại sau ít phút hoặc tiếp tục trải nghiệm các tính năng khác của Connexa nhé!',
+          isError: true,
+        };
       }
 
       // 429 Too Many Requests (Rate limit)
       if (status === 429) {
-        return (
-          customMessage ||
-          '⏳ **Bạn đang gửi câu hỏi quá nhanh.**\n\nĐể đảm bảo chất lượng phục vụ cho tất cả thành viên, vui lòng đợi 1 phút trước khi tiếp tục đặt câu hỏi nhé!'
-        );
+        return {
+          reply:
+            customMessage ||
+            '⏳ **Bạn đang gửi câu hỏi quá nhanh.**\n\nĐể đảm bảo chất lượng phục vụ cho tất cả thành viên, vui lòng đợi 1 phút trước khi tiếp tục đặt câu hỏi nhé!',
+          isError: true,
+        };
       }
 
       // 504 Gateway Timeout
       if (status === 504) {
-        return (
-          customMessage ||
-          '⌛ **Yêu cầu phản hồi quá thời gian chờ (Timeout).**\n\nMạng hoặc hệ thống AI đang phản hồi chậm. Bạn vui lòng thử lại sau ít giây nhé!'
-        );
+        return {
+          reply:
+            customMessage ||
+            '⌛ **Yêu cầu phản hồi quá thời gian chờ (Timeout).**\n\nMạng hoặc hệ thống AI đang phản hồi chậm. Bạn vui lòng thử lại sau ít giây nhé!',
+          isError: true,
+        };
       }
 
       // 400 Bad Request
       if (status === 400) {
-        return (
-          customMessage ||
-          'Câu hỏi của bạn chưa hợp lệ hoặc vượt quá độ dài quy định (tối đa 500 ký tự).'
-        );
+        return {
+          reply:
+            customMessage ||
+            'Câu hỏi của bạn chưa hợp lệ hoặc vượt quá độ dài quy định (tối đa 500 ký tự).',
+          isError: true,
+        };
       }
 
       if (customMessage) {
-        return customMessage;
+        return { reply: customMessage, isError: true };
       }
     }
 
@@ -125,9 +144,15 @@ export async function askChatbot(
     try {
       console.log('[ChatbotService] Activating local fallback response...');
       const fallbackReply = await mockGenerateReply(trimmedMessage, 600);
-      return `${fallbackReply}\n\n*(Lưu ý: Phản hồi tự động tạm thời do chưa kết nối được máy chủ AI)*`;
+      return {
+        reply: `${fallbackReply}\n\n*(Lưu ý: Phản hồi tự động tạm thời do chưa kết nối được máy chủ AI)*`,
+        isError: true,
+      };
     } catch {
-      return '⚠️ Hiện không thể kết nối tới máy chủ Connexa. Vui lòng kiểm tra lại kết nối mạng của bạn!';
+      return {
+        reply: '⚠️ Hiện không thể kết nối tới máy chủ Connexa. Vui lòng kiểm tra lại kết nối mạng của bạn!',
+        isError: true,
+      };
     }
   }
 }

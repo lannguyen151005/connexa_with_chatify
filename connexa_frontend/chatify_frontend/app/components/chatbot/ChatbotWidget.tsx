@@ -75,7 +75,7 @@ export const ChatbotWidget: React.FC = () => {
 
     try {
       // Gọi API Quarkus Backend tích hợp Groq AI (kèm lịch sử hội thoại nhiều lượt)
-      const replyContent = await askChatbot(trimmed, messages);
+      const { reply: replyContent, isError } = await askChatbot(trimmed, messages);
 
       const botMsgId = typeof crypto !== 'undefined' && crypto.randomUUID
         ? crypto.randomUUID()
@@ -86,7 +86,7 @@ export const ChatbotWidget: React.FC = () => {
         sender: 'bot',
         content: replyContent,
         timestamp: Date.now(),
-        status: 'success',
+        status: isError ? 'error' : 'success',
       };
 
       setMessages((prev) => [...prev.slice(-(MAX_STORED_MESSAGES - 1)), botMessage]);
@@ -100,7 +100,7 @@ export const ChatbotWidget: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [isLoading, isOpen, isMinimized]);
+  }, [messages, isLoading, isOpen, isMinimized]);
 
   // 4. Xóa lịch sử cuộc trò chuyện
   const handleClearChat = useCallback(() => {
