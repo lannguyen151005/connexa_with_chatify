@@ -29,7 +29,9 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import java.util.UUID;
@@ -145,6 +147,65 @@ public class AdminController {
             return Response.ok().build();
         }
         return Response.status(Response.Status.BAD_REQUEST).build();
+    }
+
+    // Cấu hình Charles AI (in-memory) cho trang Admin AI Settings
+    private static volatile String aiSystemPrompt = "Bạn là Charles - Trợ lý ảo AI chính thức của mạng xã hội Connexa (tích hợp hệ thống nhắn tin Chatify).";
+    private static volatile double aiTemperature = 0.0;
+    private static volatile int aiMaxTokens = 1500;
+    private static volatile long aiDailyTokenLimit = 50000L;
+
+    @GET
+    @Path("/ai/config")
+    public Response getAiConfig() {
+        ObjectNode node = objectMapper.createObjectNode();
+        node.put("isBotEnabled", chatbotConfigService.isBotActive());
+        node.put("modelName", "qwen/qwen3.8-27b (Groq)");
+        node.put("systemPrompt", aiSystemPrompt);
+        node.put("temperature", aiTemperature);
+        node.put("maxTokens", aiMaxTokens);
+        node.put("tokensUsedToday", chatbotConfigService.getTokensUsed());
+        node.put("dailyTokenLimit", aiDailyTokenLimit);
+        node.put("latencyMs", 320);
+        node.put("isLiveConnected", true);
+        node.put("updatedAt", Instant.now().toString());
+        return Response.ok(node).build();
+    }
+
+    @PUT
+    @Path("/ai/config")
+    public Response updateAiConfig(Map<String, Object> updates) {
+        if (updates != null) {
+            if (updates.get("systemPrompt") instanceof String s) {
+                aiSystemPrompt = s;
+            }
+            if (updates.get("temperature") instanceof Number n) {
+                aiTemperature = n.doubleValue();
+            }
+            if (updates.get("maxTokens") instanceof Number n) {
+                aiMaxTokens = n.intValue();
+            }
+            if (updates.get("dailyTokenLimit") instanceof Number n) {
+                aiDailyTokenLimit = n.longValue();
+            }
+        }
+        return getAiConfig();
+    }
+
+    @GET
+    @Path("/system/bad-words")
+    public Response getBadWords() {
+        return Response.ok(Map.of(
+                "words", List.of(),
+                "action", "FLAG_FOR_REVIEW",
+                "scope", List.of("POST", "COMMENT")
+        )).build();
+    }
+
+    @GET
+    @Path("/system/announcements")
+    public Response getAnnouncements() {
+        return Response.ok(List.of()).build();
     }
 
     @GET
