@@ -253,7 +253,7 @@ public class AdminTier2ReportsTest {
         ReportResponseDTO rep = reportService.createReport(reporterUser.getId(), dto);
 
         ResolveReportRequestDTO resolveDto = ResolveReportRequestDTO.builder()
-                .actionTaken(ReportActionTaken.REMOVE_CONTENT)
+                .actionsTaken(List.of(ReportActionTaken.REMOVE_CONTENT))
                 .resolutionNotes("Xác nhận lừa đảo, gỡ bài viết")
                 .build();
 
@@ -282,7 +282,7 @@ public class AdminTier2ReportsTest {
         ReportResponseDTO rep = reportService.createReport(reporterUser.getId(), dto);
 
         ResolveReportRequestDTO resolveDto = ResolveReportRequestDTO.builder()
-                .actionTaken(ReportActionTaken.REMOVE_CONTENT)
+                .actionsTaken(List.of(ReportActionTaken.REMOVE_CONTENT))
                 .resolutionNotes("Gỡ bình luận vi phạm")
                 .build();
 
@@ -307,7 +307,7 @@ public class AdminTier2ReportsTest {
         ReportResponseDTO rep = reportService.createReport(reporterUser.getId(), dto);
 
         ResolveReportRequestDTO resolveDto = ResolveReportRequestDTO.builder()
-                .actionTaken(ReportActionTaken.LOCK_USER)
+                .actionsTaken(List.of(ReportActionTaken.LOCK_USER))
                 .resolutionNotes("Khóa tài khoản 7 ngày để điều tra")
                 .build();
 
@@ -330,7 +330,7 @@ public class AdminTier2ReportsTest {
         ReportResponseDTO rep = reportService.createReport(reporterUser.getId(), dto);
 
         ResolveReportRequestDTO resolveDto = ResolveReportRequestDTO.builder()
-                .actionTaken(ReportActionTaken.WARN_USER)
+                .actionsTaken(List.of(ReportActionTaken.WARN_USER))
                 .resolutionNotes("Cảnh cáo lần 1")
                 .build();
 
@@ -515,7 +515,7 @@ public class AdminTier2ReportsTest {
                 .build());
 
         reportService.resolveReport(adminUser.getId(), userReport.getId(), ResolveReportRequestDTO.builder()
-                .actionTaken(ReportActionTaken.REMOVE_CONTENT)
+                .actionsTaken(List.of(ReportActionTaken.REMOVE_CONTENT))
                 .resolutionNotes("Gỡ bài spam")
                 .build());
 
@@ -537,7 +537,7 @@ public class AdminTier2ReportsTest {
 
         assertThrows(BadRequestException.class, () ->
                 reportService.resolveReport(adminUser.getId(), rep.getId(), ResolveReportRequestDTO.builder()
-                        .actionTaken(ReportActionTaken.LOCK_USER)
+                        .actionsTaken(List.of(ReportActionTaken.LOCK_USER))
                         .resolutionNotes("Cố tình khóa")
                         .build()));
 
