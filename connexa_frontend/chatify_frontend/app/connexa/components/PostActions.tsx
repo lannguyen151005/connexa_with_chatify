@@ -36,7 +36,7 @@ className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bor
     ) : (
       <>
         <i className="fas fa-paper-plane" />
-        <span>Chia sẻ bài viết</span>
+        <span>Đăng bài</span>
       </>
     )}
   </button>

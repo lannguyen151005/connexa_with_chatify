@@ -1,15 +1,13 @@
 
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import api from "@/app/utils/api";
 import toast from "react-hot-toast";
 
 import PostContent from "@/app/connexa/post-detail/components/PostContent";
 import ReactionSummary from "@/app/connexa/post-detail/components/ReactionSummary";
 import CommentSection from "@/app/connexa/post-detail/components/CommentSection";
-import ReportModal from "@/app/connexa/components/ReportModal";
-import type { UserReportTargetType } from "@/app/connexa/services/ReportService";
 
 import type {
   PostInfo,
@@ -23,6 +21,8 @@ import {
   deleteComment,
   reactToPost,
 } from "@/app/connexa/post-detail/services/PostInteractionService";
+import EditPostModal from "./EditPostModal";
+import Swal from "sweetalert2";
 
 interface FeedPost extends PostInfo {
   _liked?: boolean;
@@ -80,11 +80,13 @@ export default function PostCard({
     Record<string, number>
   >({});
 
-  const [reportTarget, setReportTarget] = useState<{
-    targetType: UserReportTargetType;
-    targetId: string;
-    previewText: string;
-  } | null>(null);
+  const [localPosts, setLocalPosts] = useState<FeedPost[]>(posts);
+
+  const [editingPost, setEditingPost] = useState<FeedPost | null>(null);
+
+  useEffect(() => {
+    setLocalPosts(posts);
+  }, [posts]);
 
   const getState = (postId: string) =>
     interactionMap[postId] ?? createInitialState();
@@ -186,6 +188,66 @@ export default function PostCard({
         ...previous,
         loadingComments: false,
       }));
+    }
+  };
+
+  const handleEditPost = (post: FeedPost) => {
+    setEditingPost(post);
+  };
+
+  const handlePostUpdated = (
+    postId: string,
+    data: {
+      content: string;
+      privacy: string;
+    }
+  ) => {
+    setLocalPosts((previous) =>
+      previous.map((post) =>
+        post.id === postId
+          ? {
+            ...post,
+            content: data.content,
+            privacy: data.privacy as any,
+          }
+          : post
+      )
+    );
+
+    setEditingPost(null);
+  };
+
+  const handleDeletePost = async (postId: string) => {
+    const result = await Swal.fire({
+      title: "Xóa bài viết?",
+      text: "Bạn có chắc chắn muốn xóa bài viết này không? Hành động này không thể hoàn tác.",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Xóa bài viết",
+      cancelButtonText: "Hủy",
+      confirmButtonColor: "#dc2626",
+      cancelButtonColor: "#6b7280",
+      reverseButtons: true,
+    });
+
+    if (!result.isConfirmed) return;
+
+    try {
+      await api.delete(`/api/v1/posts/${postId}`);
+
+      setLocalPosts((previous) =>
+        previous.filter((post) => post.id !== postId)
+      );
+
+      toast.success("Đã xóa bài viết thành công!");
+
+    } catch (error: any) {
+      console.error("Lỗi xóa bài viết:", error);
+
+      toast.error(
+        error?.response?.data?.message ||
+        "Không thể xóa bài viết!"
+      );
     }
   };
 
@@ -441,14 +503,14 @@ export default function PostCard({
 
   return (
     <div className="space-y-5">
-      {posts.length === 0 ? (
+      {localPosts.length === 0 ? (
         <div className="rounded-2xl border border-gray-100 bg-white p-5 text-center shadow-sm">
           <p className="text-gray-500">
             Chưa có bài viết nào.
           </p>
         </div>
       ) : (
-        posts.map((post) => {
+        localPosts.map((post) => {
           const state = getState(post.id);
 
           return (
@@ -485,14 +547,6 @@ export default function PostCard({
                   onReact={(type) =>
                     handlePostReaction(post.id, type)
                   }
-                  currentUserId={currentUserId}
-                  onReportPost={(targetPost) =>
-                    setReportTarget({
-                      targetType: "POST",
-                      targetId: targetPost.id,
-                      previewText: targetPost.content,
-                    })
-                  }
                   onToggleComments={() =>
                     handleToggleComments(post.id)
                   }
@@ -501,19 +555,12 @@ export default function PostCard({
                     post.comment_count ??
                     0
                   }
+                  isOwner={post.author?.id === currentUserId}
+                  onEdit={() => handleEditPost(post)}
+                  onDelete={() => handleDeletePost(post.id)}
                 />
               </div>
 
-              {/* REACTION SUMMARY */}
-
-              {state.reactionsLoaded && (
-                <div className="px-4 sm:px-6">
-                  <ReactionSummary
-                    reactions={state.reactions}
-                  />
-                </div>
-              )}
-              
               {/* COMMENT SECTION */}
 
               {state.commentsOpen && (
@@ -549,13 +596,6 @@ export default function PostCard({
                           commentId
                         )
                       }
-                      onReportComment={(comment) =>
-                        setReportTarget({
-                          targetType: "COMMENT",
-                          targetId: comment.id,
-                          previewText: comment.content,
-                        })
-                      }
                     />
                   )}
                 </div>
@@ -564,16 +604,11 @@ export default function PostCard({
           );
         })
       )}
-
-      {reportTarget && (
-        <ReportModal
-          isOpen={true}
-          targetType={reportTarget.targetType}
-          targetId={reportTarget.targetId}
-          previewText={reportTarget.previewText}
-          onClose={() => setReportTarget(null)}
-        />
-      )}
+      <EditPostModal
+        post={editingPost}
+        onClose={() => setEditingPost(null)}
+        onUpdated={handlePostUpdated}
+      />
     </div>
   );
 }

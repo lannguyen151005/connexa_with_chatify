@@ -23,10 +23,10 @@ export default function CreatePostCard({ currentUser, onPostCreated, }: CreatePo
           onChange={(event) =>
             post.setContent(event.target.value)
           }
-          placeholder="Bạn đang nghĩ gì vậy?"
+          placeholder="Bạn đang nghĩ gì?"
           rows={2}
           disabled={post.isSubmitting}
-          className="h-12 w-full mt-1 !resize-none rounded-2xl border border-transparent bg-slate-50 px-4 py-3.5 text-sm leading-7 text-slate-700 outline-none transition-all duration-200 placeholder:text-slate-400 hover:bg-slate-100/70 focus:border-sky-200 focus:bg-white focus:ring-4 focus:ring-sky-50 disabled:cursor-not-allowed disabled:opacity-60"
+          className="h-12 w-full mt-1 !resize-none rounded-2xl border border-transparent overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-slate-50 px-4 py-3.5 text-sm leading-7 text-slate-700 outline-none transition-all duration-200 placeholder:text-slate-400 hover:bg-slate-100/70 focus:border-sky-200 focus:bg-white focus:ring-4 focus:ring-sky-50 disabled:cursor-not-allowed disabled:opacity-60"
         />
       </div>
 

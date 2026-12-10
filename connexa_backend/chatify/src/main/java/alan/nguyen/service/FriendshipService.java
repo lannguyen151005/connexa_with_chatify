@@ -1,13 +1,17 @@
 package alan.nguyen.service;
 
 import alan.nguyen.common.FriendRequestStatus;
+import alan.nguyen.common.NortificationType;
 import alan.nguyen.dto.connexa.friendship.FriendshipRequestDTO;
+import alan.nguyen.dto.connexa.friendship.FriendshipRequestItemDTO;
 import alan.nguyen.dto.connexa.friendship.FriendshipResponseDTO;
 import alan.nguyen.dto.PageResponseDTO;
 import alan.nguyen.entity.Friendship;
 import alan.nguyen.entity.User;
 import alan.nguyen.repository.FriendshipRepo;
 import alan.nguyen.repository.UserRepo;
+import io.quarkus.hibernate.orm.panache.PanacheQuery;
+import io.quarkus.panache.common.Page;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -17,6 +21,7 @@ import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.yaml.snakeyaml.constructor.DuplicateKeyException;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -31,6 +36,8 @@ public class FriendshipService {
 
     @Inject
     JsonWebToken jwt;
+    @Inject
+    NotificationService notificationService;
 
     /**
      * UC: Gửi lời mời kết bạn
@@ -106,6 +113,16 @@ public class FriendshipService {
 
         // 7. Lưu database
         friendshipRepo.persistAndFlush(friendship);
+
+        notificationService.notifyUser(
+                receiverId,
+                senderId,
+                NortificationType.FRIEND_REQUEST,
+                null,
+                null
+
+        );
+
         return FriendshipResponseDTO.from(friendship);
     }
 
@@ -137,6 +154,15 @@ public class FriendshipService {
 
         request.setStatus(FriendRequestStatus.ACCEPTED);
         friendshipRepo.flush();
+
+        notificationService.notifyUser(
+                request.getSender().getId(),
+                currentUserId,
+                NortificationType.FRIEND_ACCEPTED,
+                null,
+                null
+        );
+
         return FriendshipResponseDTO.from(request);
     }
 
@@ -166,14 +192,17 @@ public class FriendshipService {
             );
         }
 
-        request.setStatus(FriendRequestStatus.REJECTED);
-        friendshipRepo.flush();
+        friendshipRepo.delete(request);
         return FriendshipResponseDTO.from(request);
     }
 
     public PageResponseDTO<User> getAllFriends(UUID id, int page, int size) {
         UUID currentUserId = UUID.fromString(jwt.getSubject());
         return friendshipRepo.getFriends(id, page, size);
+    }
+
+    public List<UUID> findFriendIdsByUserId(UUID id){
+        return friendshipRepo.getFriendIds(id);
     }
 
     @Transactional
@@ -185,5 +214,39 @@ public class FriendshipService {
             throw new RuntimeException("You can not perform this action.");
         friendshipRepo.delete("(sender.id = ?1 AND receiver.id = ?2) OR" +
                 " (sender.id = ?3 AND receiver.id = ?4)", id, currentUserId, currentUserId, id);
+    }
+
+    public PageResponseDTO<FriendshipRequestItemDTO> getIncomingRequests(
+            UUID currentUserId,
+            int page,
+            int size
+    ) {
+
+        page = Math.max(0, page);
+        size = Math.max(1, Math.min(size, 100));
+
+        PanacheQuery<Friendship> query =
+                friendshipRepo.findIncomingRequests(currentUserId);
+
+        long totalElements = query.count();
+
+        List<FriendshipRequestItemDTO> items = query
+                .page(Page.of(page, size))
+                .list()
+                .stream()
+                .map(FriendshipRequestItemDTO::from)
+                .toList();
+
+        int totalPages = (int) Math.ceil(
+                (double) totalElements / size
+        );
+
+        return PageResponseDTO.of(
+                items,
+                page,
+                size,
+                totalElements,
+                totalPages
+        );
     }
 }

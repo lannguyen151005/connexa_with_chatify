@@ -2,6 +2,7 @@ package alan.nguyen.controller;
 
 import alan.nguyen.common.ApiResponse;
 import alan.nguyen.dto.connexa.friendship.FriendshipRequestDTO;
+import alan.nguyen.dto.connexa.friendship.FriendshipRequestItemDTO;
 import alan.nguyen.dto.connexa.friendship.FriendshipResponseDTO;
 import alan.nguyen.dto.PageResponseDTO;
 import alan.nguyen.entity.Friendship;
@@ -105,7 +106,6 @@ public class FriendshipController {
         // 1. Lấy ID của người dùng đang đăng nhập (Người nhận - Token B)
         UUID currentUserId = getCurrentUserId();
 
-        // 2. Gọi Service xử lý logic đổi trạng thái thành REJECTED
         FriendshipResponseDTO request = friendshipService.rejectRequest(
                 currentUserId,
                 requestId
@@ -135,5 +135,27 @@ public class FriendshipController {
         friendshipService.deleteRelationship(id);
         return Response.ok("Delete successfully")
                 .build();
+    }
+
+
+    @GET
+    @Path("/incoming")
+    public Response getIncomingRequests(
+            @QueryParam("page") @DefaultValue("0") int page,
+            @QueryParam("size") @DefaultValue("10") int size
+    ) {
+
+        UUID currentUserId = getCurrentUserId();
+
+        PageResponseDTO<FriendshipRequestItemDTO> requests =
+                friendshipService.getIncomingRequests(
+                        currentUserId,
+                        page,
+                        size
+                );
+
+        return Response.ok(
+                ApiResponse.success(requests)
+        ).build();
     }
 }

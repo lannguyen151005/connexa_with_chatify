@@ -9,6 +9,7 @@ import FriendListProfile from "@/app/connexa/components/FriendListProfile";
 import Swal from "sweetalert2";
 import toast from "react-hot-toast";
 import PostCard from "../../components/PostCard";
+import EditProfileModal from "../../components/EditProfileModal";
 
 export default function UserProfilePage() {
   const params = useParams<{ id: string }>();
@@ -25,6 +26,8 @@ export default function UserProfilePage() {
 
   const isMyProfile = !!currentUserId && currentUserId === userId;
   const relationship = userProfile?.requestStatus;
+
+  const [showEditProfileModal, setShowEditProfileModal] = useState(false);
 
   // Lấy thông tin người dùng hiện tại
   useEffect(() => {
@@ -127,6 +130,27 @@ export default function UserProfilePage() {
   // Xem danh sách bạn bè
   const handleViewAllFriends = () => {
     router.push(`/connexa/profile/${userId}/friends`);
+  };
+
+  const handleProfileUpdated = (data: {
+    avatarUrl: string;
+    birthday: string;
+    note: string;
+  }) => {
+    // Cập nhật thông tin trang cá nhân
+    setUserProfile((prev: any) => ({
+      ...prev,
+      ...data,
+    }));
+
+    // Đồng bộ thông tin người dùng hiện tại
+    setCurrentUser((prev: any) => ({
+      ...prev,
+      avatarUrl: data.avatarUrl,
+      avatar_url: data.avatarUrl,
+      birthday: data.birthday,
+      note: data.note,
+    }));
   };
 
   // Gửi lời mời kết bạn
@@ -239,6 +263,10 @@ export default function UserProfilePage() {
               @{userProfile?.username || "Người dùng"}
             </h1>
 
+            <p className="max-w-full break-words text-sm text-gray-500 sm:text-base">
+              <i className="fa-solid fa-cake-candles mr-2"></i>
+              {userProfile?.birthday ? new Date(userProfile.birthday).toLocaleDateString("vi-VN") : "Chưa có ngày sinh"}
+            </p>
             <p className="w-full min-w-0 break-words whitespace-pre-wrap text-sm leading-relaxed text-gray-500 sm:text-base">
               {userProfile?.note || "Chưa có giới thiệu"}
             </p>
@@ -246,7 +274,7 @@ export default function UserProfilePage() {
             <div className="flex w-full max-w-xs flex-row gap-2 border-t border-gray-300 pt-3 sm:max-w-sm">
               {isMyProfile ? (
                 <button
-                  onClick={() => router.push("")}
+                  onClick={() => setShowEditProfileModal(true)}
                   className="mt-1 box-border w-full rounded bg-gradient-to-r from-[#3BBDF7] to-[#64CFF5] px-4 py-3 font-semibold text-white shadow-md transition-all hover:brightness-95 active:scale-[0.98]"
                 >
                   Chỉnh sửa hồ sơ
@@ -306,13 +334,6 @@ export default function UserProfilePage() {
                 router.push(`/connexa/profile/${friendId}`);
               }}
             />
-
-            {/* Chỉ hiện Hơn nữa khi có trên 5 bạn bè */}
-            {totalFriends > 5 && (
-              <div className="w-full rounded-2xl border mt-2 shadow-sm border border-gray-100">
-                <p className="text-center text-gray-500 mt-3">Và hơn nữa...</p>
-              </div>
-            )}
           </div>
         </section>
 
@@ -322,7 +343,7 @@ export default function UserProfilePage() {
             Bài viết của họ
           </h2>
 
-          <div className="box-border w-full min-w-0 rounded-2xl border border-gray-100 bg-white px-4 py-8 text-center text-sm text-gray-400 shadow-sm sm:px-6 sm:py-10 sm:text-base">
+          <div className="box-border w-full min-w-0 rounded-2xl border border-gray-100 bg-white px-4 py-8 text-sm text-gray-400 shadow-sm sm:px-6 sm:py-10 sm:text-base">
             <PostCard
               posts={userPosts}
               currentUserId={currentUserId}
@@ -334,6 +355,16 @@ export default function UserProfilePage() {
           </div>
         </section>
       </main>
+      <EditProfileModal
+        show={showEditProfileModal}
+        profile={{
+          avatarUrl: userProfile?.avatarUrl,
+          birthday: userProfile?.birthday,
+          note: userProfile?.note,
+        }}
+        onClose={() => setShowEditProfileModal(false)}
+        onUpdated={handleProfileUpdated}
+      />
     </div>
   );
 }

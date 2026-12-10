@@ -1,5 +1,6 @@
 package alan.nguyen.service.impl;
 
+import alan.nguyen.common.NortificationType;
 import alan.nguyen.common.PostMediaType;
 import alan.nguyen.common.PostPrivacy;
 import alan.nguyen.common.SystemRole;
@@ -15,10 +16,13 @@ import alan.nguyen.dto.connexa.post.UpdatePostRequestDTO;
 import alan.nguyen.entity.Post;
 import alan.nguyen.entity.PostMedia;
 import alan.nguyen.entity.User;
+import alan.nguyen.repository.FriendshipRepo;
 import alan.nguyen.repository.PostRepo;
 import alan.nguyen.repository.PostMediaRepo;
 import alan.nguyen.repository.ReportRepo;
 import alan.nguyen.repository.UserRepo;
+import alan.nguyen.service.FriendshipService;
+import alan.nguyen.service.NotificationService;
 import alan.nguyen.service.PostService;
 import alan.nguyen.service.moderation.PostSubmittedForModerationEvent;
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
@@ -54,6 +58,12 @@ public class PostServiceImpl implements PostService {
 
     @Inject
     alan.nguyen.service.HashtagService hashtagService;
+    @Inject
+    NotificationService notificationService;
+    @Inject
+    FriendshipRepo friendshipRepo;
+    @Inject
+    FriendshipService friendshipService;
 
     @Inject
     Event<PostSubmittedForModerationEvent> moderationEvent;
@@ -88,6 +98,19 @@ public class PostServiceImpl implements PostService {
         }
 
         postRepo.persist(post);
+
+        List<UUID> friendIds =
+                friendshipService.findFriendIdsByUserId(currentUserId);
+
+        for (UUID friendId : friendIds) {
+            notificationService.notifyUser(
+                    friendId,
+                    currentUserId,
+                    NortificationType.NEW_POST,
+                    post.getId(),
+                    null
+            );
+        }
 
         // Tự động trích xuất và đồng bộ hashtags
         hashtagService.syncPostHashtags(post, post.getContent());

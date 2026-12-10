@@ -1,8 +1,5 @@
 
-"use client";
-
 import React from "react";
-import { useRouter } from "next/navigation";
 
 type FeedMode = "feed" | "discover" | "trending";
 
@@ -22,54 +19,37 @@ const menuItems = [
     label: "Xu hướng",
     tab: "trending" as const,
   },
-  {
-    icon: "fas fa-cog",
-    label: "Cài đặt",
-    tab: null,
-  },
+  
 ];
 
 interface SidebarProps {
   currentUser: any;
-  activeTab?: FeedMode | null;
-  onHomeClick?: () => void;
-  onDiscoverClick?: () => void;
-  onTrendingClick?: () => void;
+  activeTab: FeedMode;
+  onHomeClick: () => void;
+  onDiscoverClick: () => void;
+  onTrendingClick: () => void;
 }
 
 export default function Sidebar({
   currentUser,
-  activeTab = null,
+  activeTab,
   onDiscoverClick,
   onHomeClick,
   onTrendingClick,
 }: SidebarProps) {
-  const router = useRouter();
 
   const handleMenuClick = (tab: FeedMode | null) => {
     switch (tab) {
       case "feed":
-        if (onHomeClick) {
-          onHomeClick();
-        } else {
-          router.push("/");
-        }
+        onHomeClick();
         break;
 
       case "discover":
-        if (onDiscoverClick) {
-          onDiscoverClick();
-        } else {
-          router.push("/");
-        }
+        onDiscoverClick();
         break;
 
       case "trending":
-        if (onTrendingClick) {
-          onTrendingClick();
-        } else {
-          router.push("/");
-        }
+        onTrendingClick();
         break;
 
       default:
@@ -94,10 +74,10 @@ export default function Sidebar({
                 type="button"
                 onClick={() => handleMenuClick(item.tab)}
                 className={`flex w-full items-center gap-3.5 rounded-xl px-4 py-3 text-sm font-semibold transition-all duration-200 ${isActive
-                    ? item.tab === "trending"
-                      ? "bg-gradient-to-r from-[#3BBDF7] to-[#64CFF5] text-white shadow-md shadow-blue-500/20"
-                      : "bg-gradient-to-r from-[#3BBDF7] to-[#64CFF5] text-white shadow-md shadow-blue-500/20"
-                    : "border-b border-transparent text-gray-600 hover:bg-gray-100/80 hover:text-gray-900"
+                  ? item.tab === "trending"
+                    ? "bg-gradient-to-r from-[#3BBDF7] to-[#64CFF5] text-white shadow-md shadow-blue-500/20"
+                    : "bg-gradient-to-r from-[#3BBDF7] to-[#64CFF5] text-white shadow-md shadow-blue-500/20"
+                  : "border-b border-transparent text-gray-600 hover:bg-gray-100/80 hover:text-gray-900"
                   }`}
               >
                 <i className={`${item.icon} w-5 text-center`} />
@@ -108,9 +88,7 @@ export default function Sidebar({
 
           })}
 
-          {/* CURRENT USER */}
-
-          <div className="mt-3 flex items-center justify-between rounded-2xl bg-gray-50 p-3.5">
+          <div className="mt-3 flex items-center justify-between rounded-2xl bg-gray-100 p-3.5">
 
             <div className="flex items-center gap-3 overflow-hidden">
 
@@ -124,26 +102,18 @@ export default function Sidebar({
                 className="h-10 w-10 rounded-full object-cover"
               />
 
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1 flex-col items-start justify-center gap-1 text-left flex">
 
-                <h4 className="truncate text-xs font-bold text-gray-900">
-                  {currentUser?.username || "Unknown User"}
-                </h4>
-
-                <p className="truncate text-xs text-gray-400">
-                  @{currentUser?.username || "Unknown User"}
-                </p>
+                <span className="truncate text-lg font-bold text-gray-900">
+              @{currentUser?.username || "Unknown User"}
+                </span>
+                <span className="truncate text-xs text-gray-400">
+                  Chúc bạn một ngày tốt lành!
+                </span>
 
               </div>
 
             </div>
-
-            <button
-              type="button"
-              className="rounded-full p-1 text-gray-400 shadow-sm transition hover:bg-white hover:text-gray-600"
-            >
-              <i className="fas fa-ellipsis-h" />
-            </button>
 
           </div>
 

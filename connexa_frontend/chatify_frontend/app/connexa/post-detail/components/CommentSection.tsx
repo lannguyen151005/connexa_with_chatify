@@ -126,14 +126,6 @@ export default function CommentSection({
         )}
 
         <div className="flex items-start gap-3">
-          <img
-            src={
-              currentUser.avatarUrl ||
-              "/default-avatar.png"
-            }
-            alt={currentUser.username}
-            className="h-10 w-10 shrink-0 rounded-full bg-gray-100 object-cover"
-          />
 
           <div className="min-w-0 flex-1">
             <textarea
