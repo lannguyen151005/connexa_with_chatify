@@ -199,7 +199,7 @@ Lưu trữ các đơn báo cáo nội dung hoặc người dùng vi phạm tiêu
 | `reason` | `VARCHAR(255)` | `NOT NULL` | Lý do báo cáo vi phạm |
 | `details` | `TEXT` | `NULL` | Mô tả chi tiết thêm từ người gửi |
 | `status` | `VARCHAR(20)` | `NOT NULL, DEFAULT 'PENDING'` | Trạng thái: `PENDING`, `RESOLVED`, `DISMISSED` |
-| `action_taken` | `VARCHAR(30)` | `NULL` | Biện pháp kỷ luật: `REMOVE_CONTENT`, `LOCK_USER`, `WARN_USER`, `DISMISSED`, `NO_ACTION` |
+| `action_taken` | `TEXT` | `NULL` | Lưu JSON array các biện pháp kỷ luật, ví dụ: `["REMOVE_CONTENT","LOCK_USER"]`. Các giá trị: `REMOVE_CONTENT`, `LOCK_USER`, `WARN_USER`, `DISMISSED`, `NO_ACTION` |
 | `resolutionNotes` | `TEXT` | `NULL` | Ghi chú xử lý của Quản trị viên |
 | `resolved_by` | `UUID` | `NULL, REFERENCES users(id) ON DELETE SET NULL` | ID Quản trị viên xử lý báo cáo |
 | `created_at` | `TIMESTAMP` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | Thời điểm gửi báo cáo |

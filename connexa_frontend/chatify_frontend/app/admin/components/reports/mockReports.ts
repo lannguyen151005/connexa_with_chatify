@@ -88,7 +88,7 @@ export let MOCK_REPORTS_DATABASE: AdminReport[] = [
     status: "RESOLVED",
     resolvedAt: "2026-10-17T22:00:00Z",
     resolvedBy: "admin_he_thong",
-    actionTaken: "WARN_USER",
+    actionTaken: ["WARN_USER"],
     resolutionNote: "Đã gửi cảnh cáo vi phạm lần 1 đến tài khoản. Khóa quyền bình luận 24 giờ.",
   },
   {
@@ -114,7 +114,7 @@ export let MOCK_REPORTS_DATABASE: AdminReport[] = [
     status: "RESOLVED",
     resolvedAt: "2026-10-17T17:00:00Z",
     resolvedBy: "admin_he_thong",
-    actionTaken: "REMOVE_CONTENT",
+    actionTaken: ["REMOVE_CONTENT"],
     resolutionNote: "Đã gỡ bài viết (xóa mềm) theo tiêu chuẩn cộng đồng về nội dung bạo lực.",
   },
   {
@@ -140,7 +140,7 @@ export let MOCK_REPORTS_DATABASE: AdminReport[] = [
     status: "DISMISSED",
     resolvedAt: "2026-10-17T14:30:00Z",
     resolvedBy: "admin_he_thong",
-    actionTaken: "DISMISSED",
+    actionTaken: ["DISMISSED"],
     resolutionNote: "Báo cáo không hợp lệ. Đây là bài viết thông báo chính thức của Ban quản trị hệ thống.",
   },
 ];
@@ -207,19 +207,21 @@ export function mockResolveReport(
   if (!target) return null;
 
   target.status = 'RESOLVED';
-  target.actionTaken = payload.action;
+  target.actionTaken = payload.actions;
   target.resolvedAt = new Date().toISOString();
   target.resolvedBy = 'admin_dev';
   target.resolutionNote =
     payload.note ||
-    (payload.action === 'REMOVE_CONTENT'
+    (payload.actions.includes('REMOVE_CONTENT')
       ? 'Đã gỡ nội dung vi phạm.'
-      : payload.action === 'LOCK_USER'
-      ? 'Đã khóa tài khoản vi phạm 7 ngày.'
-      : 'Đã gửi cảnh cáo đến người dùng.');
+      : payload.actions.includes('LOCK_USER')
+      ? `Đã khóa tài khoản vi phạm${payload.lockDurationDays ? ` ${payload.lockDurationDays} ngày` : ' vĩnh viễn'}.`
+      : payload.actions.includes('WARN_USER')
+      ? 'Đã gửi cảnh cáo đến người dùng.'
+      : 'Đã xử lý báo cáo.');
 
   // Đồng bộ dữ liệu sang Module Bài viết: Nếu gỡ nội dung bài viết, tự động xóa mềm bài viết trong mock posts!
-  if (payload.action === 'REMOVE_CONTENT' && target.targetType === 'POST') {
+  if (payload.actions.includes('REMOVE_CONTENT') && target.targetType === 'POST') {
     mockSoftDeletePost(target.targetId);
   }
 

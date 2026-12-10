@@ -20,6 +20,8 @@ import alan.nguyen.repository.*;
 import alan.nguyen.service.PostService;
 import alan.nguyen.service.ReportService;
 import alan.nguyen.service.UserService;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import io.quarkus.panache.common.Page;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -36,6 +38,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @ApplicationScoped
 public class ReportServiceImpl implements ReportService {
@@ -65,6 +68,9 @@ public class ReportServiceImpl implements ReportService {
 
     @Inject
     UserService userService;
+
+    @Inject
+    ObjectMapper objectMapper;
 
     @Override
     @Transactional
@@ -219,6 +225,8 @@ public class ReportServiceImpl implements ReportService {
         AdminReportResponseDTO.TargetPreviewDTO previewDto = buildTargetPreview(report.getTargetType(),
                 report.getTargetId());
 
+        List<ReportActionTaken> actionsTaken = deserializeActionsTaken(report.getActionTaken());
+
         return AdminReportResponseDTO.builder()
                 .id(report.getId())
                 .reporter(reporterDto)
@@ -230,7 +238,7 @@ public class ReportServiceImpl implements ReportService {
                 .reason(report.getReason())
                 .details(report.getDetails())
                 .status(report.getStatus())
-                .actionTaken(report.getActionTaken())
+                .actionTaken(actionsTaken)
                 .resolutionNotes(report.getResolutionNotes())
                 .resolvedBy(resolverDto)
                 .createdAt(report.getCreatedAt())
@@ -311,24 +319,60 @@ public class ReportServiceImpl implements ReportService {
         User admin = userRepo.findByIdOptional(adminId)
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy thông tin quản trị viên"));
 
-        ReportActionTaken action = dto.getActionTaken();
+        List<ReportActionTaken> actions = dto.getActionsTaken();
+        if (actions == null || actions.isEmpty()) {
+            throw new BadRequestException("Phải chọn ít nhất một biện pháp xử lý");
+        }
+
         LocalDateTime now = LocalDateTime.now();
 
-        if (action == ReportActionTaken.REMOVE_CONTENT) {
-            handleRemoveContent(adminId, report, admin, now);
-        } else if (action == ReportActionTaken.LOCK_USER) {
-            handleLockUser(adminId, report, dto.getResolutionNotes());
-        } else if (action == ReportActionTaken.WARN_USER) {
-            handleWarnUser(adminId, report, dto.getResolutionNotes());
+        // Xử lý từng hành động độc lập trong cùng một transaction.
+        // Nếu bất kỳ hành động nào ném exception, toàn bộ transaction sẽ rollback.
+        for (ReportActionTaken action : actions) {
+            switch (action) {
+                case REMOVE_CONTENT -> handleRemoveContent(adminId, report, admin, now);
+                case LOCK_USER -> handleLockUser(adminId, report, dto.getResolutionNotes(), dto.getLockDurationDays());
+                case WARN_USER -> handleWarnUser(adminId, report, dto.getResolutionNotes());
+                case DISMISSED, NO_ACTION -> {
+                    // Không thực hiện hành động side-effect nào
+                }
+            }
         }
 
         report.setStatus(ReportStatus.RESOLVED);
-        report.setActionTaken(action);
+        report.setActionTaken(serializeActionsTaken(actions));
         report.setResolutionNotes(dto.getResolutionNotes());
         report.setResolvedBy(admin);
         report.setResolvedAt(now);
 
         reportRepo.persist(report);
+    }
+
+    private String serializeActionsTaken(List<ReportActionTaken> actions) {
+        if (actions == null || actions.isEmpty()) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(actions.stream()
+                    .map(ReportActionTaken::name)
+                    .collect(Collectors.toList()));
+        } catch (JsonProcessingException e) {
+            throw new BadRequestException("Không thể serialize danh sách biện pháp xử lý");
+        }
+    }
+
+    private List<ReportActionTaken> deserializeActionsTaken(String json) {
+        if (json == null || json.isBlank()) {
+            return Collections.emptyList();
+        }
+        try {
+            List<String> names = objectMapper.readValue(json, List.class);
+            return names.stream()
+                    .map(ReportActionTaken::valueOf)
+                    .collect(Collectors.toList());
+        } catch (Exception e) {
+            return Collections.emptyList();
+        }
     }
 
     private void handleRemoveContent(UUID adminId, Report report, User admin, LocalDateTime resolvedAt) {
@@ -357,7 +401,7 @@ public class ReportServiceImpl implements ReportService {
                 report.getId(), report.getTargetType(), report.getTargetId());
         for (Report other : duplicatePending) {
             other.setStatus(ReportStatus.RESOLVED);
-            other.setActionTaken(ReportActionTaken.REMOVE_CONTENT);
+            other.setActionTaken(serializeActionsTaken(List.of(ReportActionTaken.REMOVE_CONTENT)));
             other.setResolutionNotes("Tự động đóng theo quyết định gỡ nội dung của báo cáo #" + report.getId());
             other.setResolvedBy(admin);
             other.setResolvedAt(resolvedAt);
@@ -378,15 +422,25 @@ public class ReportServiceImpl implements ReportService {
         return null;
     }
 
-    private void handleLockUser(UUID adminId, Report report, String reason) {
+    private void handleLockUser(UUID adminId, Report report, String reason, Integer lockDurationDays) {
         UUID targetUserId = resolveTargetAuthorId(report);
         if (targetUserId == null) {
             throw new NotFoundException("Không tìm thấy tài khoản vi phạm để khóa");
         }
 
+        String lockType;
+        Integer durationDays;
+        if (lockDurationDays != null && (lockDurationDays == 3 || lockDurationDays == 7 || lockDurationDays == 30)) {
+            lockType = "TEMPORARY";
+            durationDays = lockDurationDays;
+        } else {
+            lockType = "PERMANENT";
+            durationDays = null;
+        }
+
         LockUserRequestDTO lockDto = new LockUserRequestDTO(
-                "TEMPORARY",
-                7,
+                lockType,
+                durationDays,
                 reason != null && !reason.isBlank() ? reason : "Vi phạm quy chuẩn cộng đồng theo đơn báo cáo");
         Response lockResponse = userService.lockUser(targetUserId, lockDto, adminId);
         if (lockResponse.getStatus() >= 400) {
@@ -440,7 +494,7 @@ public class ReportServiceImpl implements ReportService {
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy thông tin quản trị viên"));
 
         report.setStatus(ReportStatus.DISMISSED);
-        report.setActionTaken(ReportActionTaken.DISMISSED);
+        report.setActionTaken(serializeActionsTaken(List.of(ReportActionTaken.DISMISSED)));
         report.setResolutionNotes(dto != null ? dto.getResolutionNotes() : null);
         report.setResolvedBy(admin);
         report.setResolvedAt(LocalDateTime.now());

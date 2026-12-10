@@ -50,7 +50,7 @@ export interface AdminReport {
   status: ReportStatus;
   resolvedAt?: string | null;
   resolvedBy?: string | null;
-  actionTaken?: ReportActionTaken | null;
+  actionTaken?: ReportActionTaken[] | null;
   resolutionNote?: string | null;
 }
 
@@ -74,8 +74,9 @@ export interface ReportFilterParams {
 }
 
 export interface ResolveReportPayload {
-  action: 'REMOVE_CONTENT' | 'WARN_USER' | 'LOCK_USER';
+  actions: ReportActionTaken[];
   note?: string;
+  lockDurationDays?: number; // 3 | 7 | 30, null = vĩnh viễn
 }
 
 export interface DismissReportPayload {

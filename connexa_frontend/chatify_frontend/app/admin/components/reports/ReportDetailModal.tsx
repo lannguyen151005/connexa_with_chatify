@@ -3,10 +3,12 @@
 import React, { useState } from 'react';
 import { AdminReport } from './types';
 
+import { ReportActionTaken } from './types';
+
 interface ReportDetailModalProps {
   report: AdminReport | null;
   onClose: () => void;
-  onResolve: (report: AdminReport, action: 'REMOVE_CONTENT' | 'WARN_USER' | 'LOCK_USER', note: string) => void;
+  onResolve: (report: AdminReport, actions: ReportActionTaken[], note: string, lockDurationDays?: number) => void;
   onDismiss: (report: AdminReport, note: string) => void;
 }
 
@@ -17,6 +19,8 @@ export default function ReportDetailModal({
   onDismiss,
 }: ReportDetailModalProps) {
   const [resolutionNote, setResolutionNote] = useState('');
+  const [lockDurationDays, setLockDurationDays] = useState<number | null>(7);
+  const [selectedActions, setSelectedActions] = useState<ReportActionTaken[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!report) return null;
@@ -44,9 +48,19 @@ export default function ReportDetailModal({
     }
   };
 
-  const handleResolveAction = async (action: 'REMOVE_CONTENT' | 'WARN_USER' | 'LOCK_USER') => {
+  const toggleAction = (action: ReportActionTaken) => {
+    setSelectedActions((prev) =>
+      prev.includes(action) ? prev.filter((a) => a !== action) : [...prev, action]
+    );
+  };
+
+  const isActionSelected = (action: ReportActionTaken) => selectedActions.includes(action);
+
+  const handleResolveAction = async () => {
+    if (selectedActions.length === 0) return;
     setIsSubmitting(true);
-    await onResolve(report, action, resolutionNote);
+    const hasLock = selectedActions.includes('LOCK_USER');
+    await onResolve(report, selectedActions, resolutionNote, hasLock ? lockDurationDays : undefined);
     setIsSubmitting(false);
   };
 
@@ -222,10 +236,14 @@ export default function ReportDetailModal({
               </div>
               <p className="text-xs">
                 <strong>Biện pháp:</strong>{' '}
-                {report.actionTaken === 'REMOVE_CONTENT' && 'Đã gỡ bỏ nội dung vi phạm (Xóa mềm).'}
-                {report.actionTaken === 'WARN_USER' && 'Đã gửi cảnh cáo trực tiếp đến tài khoản.'}
-                {report.actionTaken === 'LOCK_USER' && 'Đã khóa tài khoản vi phạm (7 ngày).'}
-                {report.actionTaken === 'DISMISSED' && 'Không áp dụng biện pháp (Báo cáo sai).'}
+                {(report.actionTaken || []).length === 0
+                  ? 'Chưa có biện pháp'
+                  : (report.actionTaken || []).map((a, i) =>
+                      a === 'REMOVE_CONTENT' ? 'Gỡ bỏ nội dung vi phạm (Xóa mềm)'
+                        : a === 'WARN_USER' ? 'Gửi cảnh cáo trực tiếp đến tài khoản'
+                        : a === 'LOCK_USER' ? 'Khóa tài khoản vi phạm'
+                        : a
+                    ).join('; ')}
               </p>
               {report.resolutionNote && (
                 <p className="text-[11px] text-slate-600 italic">
@@ -253,49 +271,102 @@ export default function ReportDetailModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/70">
           {report.status === 'PENDING' ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Option 1: Remove content */}
-              <button
-                disabled={isSubmitting}
-                onClick={() => handleResolveAction('REMOVE_CONTENT')}
-                className="px-4 py-2 rounded-full text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white transition-all cursor-pointer shadow-xs disabled:opacity-50 flex items-center gap-1.5"
-              >
-                <i className="fas fa-trash-can text-[11px]"></i>
-                <span>Gỡ nội dung vi phạm</span>
-              </button>
+            <div className="space-y-3">
+              <label className="text-xs font-bold text-slate-700 block">
+                Chọn biện pháp xử lý (có thể chọn nhiều):
+              </label>
 
-              {/* Option 2: Warn user */}
-              <button
-                disabled={isSubmitting}
-                onClick={() => handleResolveAction('WARN_USER')}
-                className="px-4 py-2 rounded-full text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white transition-all cursor-pointer shadow-xs disabled:opacity-50 flex items-center gap-1.5"
-              >
-                <i className="fas fa-triangle-exclamation text-[11px]"></i>
-                <span>Cảnh cáo tài khoản</span>
-              </button>
-
-              {/* Option 3: Lock user 7 days */}
-              {report.targetAuthor && (
-                <button
-                  disabled={isSubmitting}
-                  onClick={() => handleResolveAction('LOCK_USER')}
-                  className="px-4 py-2 rounded-full text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white transition-all cursor-pointer shadow-xs disabled:opacity-50 flex items-center gap-1.5"
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label
+                  className={`flex items-center gap-3 cursor-pointer p-3.5 rounded-2xl border transition-all
+                    ${isActionSelected('REMOVE_CONTENT') ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'}`}
+                  onClick={() => toggleAction('REMOVE_CONTENT')}
                 >
-                  <i className="fas fa-user-lock text-[11px]"></i>
-                  <span>Khóa TK (7 ngày)</span>
-                </button>
-              )}
+                  <input
+                    type="checkbox"
+                    checked={isActionSelected('REMOVE_CONTENT')}
+                    onChange={() => toggleAction('REMOVE_CONTENT')}
+                    className="w-4 h-4 text-rose-600 rounded border-slate-300 shrink-0"
+                  />
+                  <div>
+                    <div className="text-xs font-semibold text-slate-700">Gỡ nội dung vi phạm</div>
+                    <div className="text-[10px] text-slate-500">Xóa mềm bài viết hoặc bình luận</div>
+                  </div>
+                </label>
 
-              {/* Option 4: Dismiss report */}
+                <label
+                  className={`flex items-center gap-3 cursor-pointer p-3.5 rounded-2xl border transition-all
+                    ${isActionSelected('WARN_USER') ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'}`}
+                  onClick={() => toggleAction('WARN_USER')}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isActionSelected('WARN_USER')}
+                    onChange={() => toggleAction('WARN_USER')}
+                    className="w-4 h-4 text-amber-600 rounded border-slate-300 shrink-0"
+                  />
+                  <div>
+                    <div className="text-xs font-semibold text-slate-700">Cảnh cáo tài khoản</div>
+                    <div className="text-[10px] text-slate-500">Gửi thông báo cảnh cáo</div>
+                  </div>
+                </label>
+              </div>
+
+              <div className="space-y-2">
+                <label
+                  className={`flex items-center gap-3 cursor-pointer p-3.5 rounded-2xl border transition-all
+                    ${isActionSelected('LOCK_USER') ? 'bg-slate-100 border-slate-200 text-slate-800' : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'}`}
+                  onClick={() => toggleAction('LOCK_USER')}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isActionSelected('LOCK_USER')}
+                    onChange={() => toggleAction('LOCK_USER')}
+                    className="w-4 h-4 text-slate-700 rounded border-slate-300 shrink-0"
+                  />
+                  <span className="text-xs font-semibold text-slate-700">Khóa tài khoản</span>
+                </label>
+
+                {isActionSelected('LOCK_USER') && (
+                  <div className="pl-10 space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block">
+                      Thời hạn khóa
+                    </label>
+                    <select
+                      value={lockDurationDays ?? ''}
+                      onChange={(e) =>
+                        setLockDurationDays(e.target.value ? Number(e.target.value) : null)
+                      }
+                      className="w-full max-w-xs p-2 text-xs rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                      disabled={isSubmitting}
+                    >
+                      <option value="3">3 ngày</option>
+                      <option value="7">7 ngày</option>
+                      <option value="30">30 ngày</option>
+                      <option value="">Vĩnh viễn</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+
               <button
                 disabled={isSubmitting}
                 onClick={handleDismissAction}
-                className="px-4 py-2 rounded-full text-xs font-bold bg-slate-200 hover:bg-slate-300 text-slate-700 transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                className="w-full px-4 py-2.5 rounded-2xl text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 hover:bg-emerald-100 hover:border-emerald-200 transition-all flex items-center justify-center gap-2 shadow-xs disabled:opacity-50"
               >
-                <i className="fas fa-ban text-[11px]"></i>
+                <i className="fas fa-ban text-[11px] text-emerald-600"></i>
                 <span>Bác bỏ khiếu nại</span>
+              </button>
+
+              <button
+                disabled={isSubmitting || selectedActions.length === 0}
+                onClick={handleResolveAction}
+                className="w-full px-4 py-2.5 rounded-2xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <i className="fas fa-check text-[11px]"></i>
+                <span>Xử lý báo cáo</span>
               </button>
             </div>
           ) : (
@@ -306,7 +377,7 @@ export default function ReportDetailModal({
 
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded-full text-xs font-bold text-slate-600 hover:bg-slate-200 bg-slate-100 transition-all cursor-pointer"
+            className="mt-3 px-4 py-1.5 rounded-full text-xs font-bold text-slate-600 hover:bg-slate-200 bg-slate-100 transition-all cursor-pointer"
           >
             Đóng
           </button>

@@ -261,7 +261,7 @@ public class AdminTier2ReportsTest {
 
         Report updatedReport = reportRepo.findById(rep.getId());
         assertEquals(ReportStatus.RESOLVED, updatedReport.getStatus());
-        assertEquals(ReportActionTaken.REMOVE_CONTENT, updatedReport.getActionTaken());
+        assertTrue(updatedReport.getActionTaken().contains("\"REMOVE_CONTENT\""));
         assertNotNull(updatedReport.getResolvedAt());
         assertEquals(adminUser.getId(), updatedReport.getResolvedBy().getId());
 
@@ -522,7 +522,7 @@ public class AdminTier2ReportsTest {
         reportRepo.getEntityManager().clear();
         Report aiAfter = reportRepo.findById(aiReportId);
         assertEquals(ReportStatus.RESOLVED, aiAfter.getStatus(), "Đơn AI trùng target phải tự động chuyển RESOLVED");
-        assertEquals(ReportActionTaken.REMOVE_CONTENT, aiAfter.getActionTaken());
+        assertTrue(aiAfter.getActionTaken().contains("\"REMOVE_CONTENT\""));
         assertEquals(adminUser.getId(), aiAfter.getResolvedBy().getId());
     }
 

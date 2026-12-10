@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import Swal from 'sweetalert2';
-import { AdminReport, PaginatedReportsResponse, ReportFilterParams } from './types';
+import { AdminReport, PaginatedReportsResponse, ReportFilterParams, ReportActionTaken } from './types';
 import {
   dismissReportApi,
   fetchAdminReports,
@@ -69,27 +69,28 @@ export default function ReportManageView({ onPendingCountChange }: ReportManageV
   // Hành động: Giải quyết vi phạm (Gỡ nội dung, Cảnh cáo hoặc Khóa tài khoản)
   const handleResolve = async (
     report: AdminReport,
-    action: 'REMOVE_CONTENT' | 'WARN_USER' | 'LOCK_USER',
-    note: string
+    actions: ReportActionTaken[],
+    note: string,
+    lockDurationDays?: number
   ) => {
-    const actionLabel =
-      action === 'REMOVE_CONTENT'
+    const actionLabels = actions.map((a) =>
+      a === 'REMOVE_CONTENT'
         ? 'Gỡ nội dung vi phạm (Xóa mềm)'
-        : action === 'LOCK_USER'
-        ? 'Khóa tạm thời tài khoản vi phạm (7 ngày)'
-        : 'Gửi cảnh cáo đến tài khoản';
+        : a === 'LOCK_USER'
+        ? `Khóa tài khoản${lockDurationDays ? ` ${lockDurationDays} ngày` : ' vĩnh viễn'}`
+        : a === 'WARN_USER'
+        ? 'Gửi cảnh cáo đến tài khoản'
+        : a === 'DISMISSED'
+        ? 'Bác bỏ đơn'
+        : a
+    );
 
     const result = await Swal.fire({
       title: 'Xác nhận xử lý vi phạm?',
-      text: `Áp dụng biện pháp: "${actionLabel}" cho vụ việc #${report.id}.`,
+      text: `Áp dụng biện pháp: "${actionLabels.join(' + ')}" cho vụ việc #${report.id}.`,
       icon: 'warning',
       showCancelButton: true,
-      confirmButtonColor:
-        action === 'REMOVE_CONTENT'
-          ? '#e11d48'
-          : action === 'LOCK_USER'
-          ? '#0f172a'
-          : '#f59e0b',
+      confirmButtonColor: actions.includes('LOCK_USER') || actions.includes('REMOVE_CONTENT') ? '#e11d48' : '#f59e0b',
       cancelButtonColor: '#64748b',
       confirmButtonText: 'Đồng ý thi hành',
       cancelButtonText: 'Hủy',
@@ -102,7 +103,7 @@ export default function ReportManageView({ onPendingCountChange }: ReportManageV
 
     if (result.isConfirmed) {
       try {
-        const updated = await resolveReportApi(report.id, { action, note });
+        const updated = await resolveReportApi(report.id, { actions, note, lockDurationDays });
         if (updated) {
           toast.success(`Đã xử lý xong báo cáo #${report.id}!`);
           setSelectedReport(null);

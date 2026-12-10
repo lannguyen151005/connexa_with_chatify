@@ -53,9 +53,8 @@ public class Report {
     @Builder.Default
     private ReportStatus status = ReportStatus.PENDING;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "action_taken")
-    private ReportActionTaken actionTaken;
+    @Column(name = "action_taken", columnDefinition = "TEXT")
+    private String actionTaken; // Lưu JSON array các ReportActionTaken, ví dụ: ["REMOVE_CONTENT","LOCK_USER"]
 
     @Column(name = "resolution_notes", columnDefinition = "TEXT")
     private String resolutionNotes;

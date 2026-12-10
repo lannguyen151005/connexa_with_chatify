@@ -745,20 +745,22 @@ Yêu cầu người dùng đăng nhập với vai trò `ADMIN` (`@RolesAllowed("
 - **Request Body**:
   ```json
   {
-    "actionTaken": "REMOVE_CONTENT",
-    "resolutionNotes": "Đã xác minh nội dung vi phạm tiêu chuẩn cộng đồng, gỡ bài viết ngay."
+    "actionsTaken": ["REMOVE_CONTENT", "LOCK_USER"],
+    "resolutionNotes": "Đã xác minh nội dung vi phạm, gỡ bài viết và khóa tài khoản tác giả.",
+    "lockDurationDays": 7
   }
   ```
-  - `actionTaken`: Bắt buộc, thuộc enum `REMOVE_CONTENT`, `LOCK_USER`, `WARN_USER`, `NO_ACTION`.
+  - `actionsTaken`: Bắt buộc, danh sách các biện pháp xử lý, mỗi phần tử thuộc enum `REMOVE_CONTENT`, `LOCK_USER`, `WARN_USER`, `DISMISSED`, `NO_ACTION`. Có thể chọn nhiều biện pháp cùng lúc (ví dụ: `["REMOVE_CONTENT", "LOCK_USER"]`).
   - `resolutionNotes`: Ghi chú xử lý của Quản trị viên.
-- **Logic xử lý tự động của Backend**:
-  - Cập nhật Report: `status = RESOLVED`, `actionTaken`, `resolutionNotes`, `resolvedBy = adminId`, `resolvedAt = NOW()`.
-  - Nếu `actionTaken == REMOVE_CONTENT`:
+  - `lockDurationDays`: (Tùy chọn) Thời hạn khóa tài khoản khi chọn `LOCK_USER`: `3`, `7`, `30` (ngày). Nếu omitting hoặc `null` => khóa vĩnh viễn.
+- **Logic xử lý tự động của Backend** (chạy trong 1 transaction, rollback toàn bộ nếu bất kỳ biện pháp nào thất bại):
+  - Cập nhật Report: `status = RESOLVED`, `actionTaken` lưu JSON array các biện pháp, `resolutionNotes`, `resolvedBy = adminId`, `resolvedAt = NOW()`.
+  - Nếu có `REMOVE_CONTENT`:
     - `targetType == POST`: Tự động gọi `postService.deletePost` (đánh dấu xóa mềm `is_deleted = true`).
     - `targetType == COMMENT`: Đánh dấu bình luận `isDeleted = true`.
-  - Nếu `actionTaken == LOCK_USER`: Khóa tài khoản tác giả nội dung vi phạm thông qua cơ chế khóa người dùng.
-  - Nếu `actionTaken == WARN_USER`: Tạo thông báo hệ thống `SYSTEM_WARNING` gửi về cho người dùng vi phạm.
-  - Nếu `actionTaken == NO_ACTION`: Đóng đơn mà không áp dụng hình thức kỷ luật.
+  - Nếu có `LOCK_USER`: Khóa tài khoản tác giả nội dung vi phạm thông qua cơ chế khóa người dùng (theo `lockDurationDays` hoặc vĩnh viễn).
+  - Nếu có `WARN_USER`: Tạo thông báo hệ thống `SYSTEM_WARNING` gửi về cho người dùng vi phạm.
+  - Nếu chỉ có `DISMISSED` / `NO_ACTION`: Đóng đơn mà không áp dụng side-effect nào.
 - **Response Success (200 OK)**:
   ```json
   {

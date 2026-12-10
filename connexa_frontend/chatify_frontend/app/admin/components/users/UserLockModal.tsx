@@ -72,7 +72,7 @@ export default function UserLockModal({ user, onClose, onLock }: UserLockModalPr
                 <p className="text-[11px] text-slate-500 truncate">{user.email}</p>
               </div>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-100 shrink-0">
-                {user.metrics.violationsCount} lần vi phạm
+                {(user.metrics?.violationsCount ?? 0)} lần vi phạm
               </span>
             </div>
 

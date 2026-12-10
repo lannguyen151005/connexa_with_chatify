@@ -92,7 +92,11 @@ export const fetchAdminReports = async (
     resolvedBy: r.resolvedBy
       ? (typeof r.resolvedBy === 'object' ? r.resolvedBy.username || 'Admin' : String(r.resolvedBy))
       : null,
-    actionTaken: r.actionTaken || null,
+    actionTaken: Array.isArray(r.actionTaken)
+      ? r.actionTaken
+      : (typeof r.actionTaken === 'string' && r.actionTaken.startsWith('[')
+        ? (() => { try { return JSON.parse(r.actionTaken); } catch { return null; } })()
+        : r.actionTaken ? [r.actionTaken] : null),
     resolutionNote: r.resolutionNotes || r.resolutionNote || null,
   }));
 
@@ -121,10 +125,11 @@ export const resolveReportApi = async (
     return mockResolveReport(reportId, payload);
   }
 
-  // Định dạng chuẩn theo ResolveReportRequestDTO của Quarkus Backend
+  // Định dạng chuẩn theo ResolveReportRequestDTO của Quarkus Backend (multi-action)
   const backendBody = {
-    actionTaken: payload.action,
+    actionsTaken: payload.actions,
     resolutionNotes: payload.note || '',
+    lockDurationDays: payload.lockDurationDays ?? null,
   };
 
   const res = await api.post(`/api/admin/reports/${reportId}/resolve`, backendBody);

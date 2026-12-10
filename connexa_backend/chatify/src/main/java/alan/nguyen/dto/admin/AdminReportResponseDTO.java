@@ -29,7 +29,7 @@ public class AdminReportResponseDTO {
     private String reason;
     private String details;
     private ReportStatus status;
-    private ReportActionTaken actionTaken;
+    private List<ReportActionTaken> actionTaken;
     private String resolutionNotes;
     private UserSimpleDTO resolvedBy;
     private LocalDateTime createdAt;

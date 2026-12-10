@@ -45,11 +45,14 @@ export default function ReportTable({ reports, onInspect }: ReportTableProps) {
         return (
           <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1.5">
             <i className="fas fa-check text-[10px] text-emerald-600"></i>
-            {report.actionTaken === 'REMOVE_CONTENT'
-              ? 'Đã gỡ nội dung'
-              : report.actionTaken === 'LOCK_USER'
-              ? 'Đã khóa TK'
-              : 'Đã cảnh cáo'}
+            {(report.actionTaken || []).length === 0
+              ? '—'
+              : (report.actionTaken || []).map((a, i) =>
+                  a === 'REMOVE_CONTENT' ? 'Gỡ nội dung'
+                    : a === 'LOCK_USER' ? 'Khóa TK'
+                    : a === 'WARN_USER' ? 'Cảnh cáo'
+                    : a
+                ).join(' • ')}
           </span>
         );
       case 'DISMISSED':

@@ -84,7 +84,7 @@ export default function UserDetailModal({
                 Bài viết
               </span>
               <span className="text-lg font-extrabold text-slate-800">
-                {user.metrics.postsCount}
+                {user.metrics?.postsCount ?? 0}
               </span>
             </div>
 
@@ -93,7 +93,7 @@ export default function UserDetailModal({
                 Bạn bè
               </span>
               <span className="text-lg font-extrabold text-slate-800">
-                {user.metrics.friendsCount}
+                {user.metrics?.friendsCount ?? 0}
               </span>
             </div>
 
@@ -101,8 +101,8 @@ export default function UserDetailModal({
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
                 Vi phạm
               </span>
-              <span className={`text-lg font-extrabold ${user.metrics.violationsCount > 0 ? 'text-rose-600' : 'text-slate-800'}`}>
-                {user.metrics.violationsCount}
+              <span className={`text-lg font-extrabold ${(user.metrics?.violationsCount ?? 0) > 0 ? 'text-rose-600' : 'text-slate-800'}`}>
+                {user.metrics?.violationsCount ?? 0}
               </span>
             </div>
           </div>
