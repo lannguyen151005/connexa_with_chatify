@@ -110,15 +110,15 @@ export default function UserTable({
                   <div className="flex flex-col items-center gap-1 text-[11px] text-slate-600">
                     <div className="flex items-center gap-2.5">
                       <span title="Bài viết đã đăng">
-                        📝 {user.metrics.postsCount}
+                        📝 {user.metrics?.postsCount ?? 0}
                       </span>
                       <span title="Bạn bè">
-                        👥 {user.metrics.friendsCount}
+                        👥 {user.metrics?.friendsCount ?? 0}
                       </span>
                     </div>
-                    {user.metrics.violationsCount > 0 && (
+                    {(user.metrics?.violationsCount ?? 0) > 0 && (
                       <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
-                        ⚠️ {user.metrics.violationsCount} vi phạm
+                        ⚠️ {user.metrics?.violationsCount ?? 0} vi phạm
                       </span>
                     )}
                   </div>

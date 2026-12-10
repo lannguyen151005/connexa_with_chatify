@@ -1,6 +1,8 @@
 package alan.nguyen.service;
 
+import alan.nguyen.common.ReportTargetType;
 import alan.nguyen.common.SystemRole;
+import alan.nguyen.dto.admin.AdminUserDTO;
 import alan.nguyen.dto.admin.LockUserRequestDTO;
 import alan.nguyen.dto.chatify.user.RegisterRequestDTO;
 import alan.nguyen.dto.chatify.user.UpdateProfileDTO;
@@ -10,6 +12,8 @@ import alan.nguyen.dto.connexa.user.UpdateProfileRequestDTO;
 import alan.nguyen.entity.Friendship;
 import alan.nguyen.entity.User;
 import alan.nguyen.repository.FriendshipRepo;
+import alan.nguyen.repository.PostRepo;
+import alan.nguyen.repository.ReportRepo;
 import alan.nguyen.repository.UserRepo;
 import alan.nguyen.service.impl.PostServiceImpl;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -23,6 +27,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @ApplicationScoped
 public class UserService {
@@ -31,15 +36,56 @@ public class UserService {
     UserRepo userRepo;
 
     @Inject
-    JsonWebToken jwt;
-    @Inject
-    PostServiceImpl postServiceImpl;
+    PostRepo postRepo;
+
     @Inject
     FriendshipRepo friendshipRepo;
 
-    public List<User> getAll() {
-        List<User> list = userRepo.findAll().list();
-        return list;
+    @Inject
+    ReportRepo reportRepo;
+
+    @Inject
+    JsonWebToken jwt;
+    @Inject
+    PostServiceImpl postServiceImpl;
+
+    public List<AdminUserDTO> getAll() {
+        List<User> users = userRepo.findAll().list();
+        return users.stream().map(user -> {
+            long postsCount = postRepo.count("author.id = ?1 and isDeleted = false", user.getId());
+            long friendsCount = friendshipRepo.getFriendIds(user.getId()).size();
+            long violationsCount = reportRepo.count(
+                    "targetType = ?1 and targetId = ?2",
+                    ReportTargetType.USER, user.getId()
+            );
+
+            boolean isLocked = user.is_locked();
+            AdminUserDTO.LockInfo lockInfo = isLocked
+                    ? AdminUserDTO.LockInfo.builder()
+                    .isLocked(true)
+                    .reason(user.getLock_reason() != null ? user.getLock_reason() : "Vi phạm chính sách cộng đồng")
+                    .lockedAt(user.getLock_until() != null ? user.getLock_until().toString() : null)
+                    .lockedUntil(user.getLock_until() != null ? user.getLock_until().toString() : null)
+                    .lockedBy("Hệ thống Quản trị")
+                    .build()
+                    : null;
+
+            return AdminUserDTO.builder()
+                    .id(user.getId())
+                    .username(user.getUsername())
+                    .email(user.getEmail())
+                    .avatarUrl(user.getAvatar_url())
+                    .role(user.getRole() != null ? user.getRole().name() : "USER")
+                    .status(isLocked ? "LOCKED" : "ACTIVE")
+                    .createdAt(user.getCreated_at())
+                    .metrics(AdminUserDTO.UserMetrics.builder()
+                            .postsCount(postsCount)
+                            .friendsCount(friendsCount)
+                            .violationsCount(violationsCount)
+                            .build())
+                    .lockInfo(lockInfo)
+                    .build();
+        }).collect(Collectors.toList());
     }
 
     @Transactional

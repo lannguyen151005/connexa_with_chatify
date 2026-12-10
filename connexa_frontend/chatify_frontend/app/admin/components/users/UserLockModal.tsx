@@ -31,10 +31,10 @@ export default function UserLockModal({ user, onClose, onLock }: UserLockModalPr
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fadeIn">
+    <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn">
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
-      <div className="relative bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden z-10 border border-slate-200">
+      <div className="relative bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden z-20 border border-slate-200">
         <form onSubmit={handleSubmit}>
           {/* Header */}
           <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
@@ -122,7 +122,6 @@ export default function UserLockModal({ user, onClose, onLock }: UserLockModalPr
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Ví dụ: Đăng bài viết lừa đảo và liên tục xúc phạm người khác..."
                 rows={2}
-                required
                 className="w-full text-xs p-3 rounded-2xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-hidden focus:border-amber-500 transition-all placeholder:text-slate-400"
               />
             </div>
@@ -139,7 +138,7 @@ export default function UserLockModal({ user, onClose, onLock }: UserLockModalPr
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || !reason.trim()}
+              disabled={isSubmitting}
               className="px-5 py-2 rounded-full text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white transition-all cursor-pointer shadow-xs disabled:opacity-50 flex items-center gap-1.5"
             >
               <i className="fas fa-lock text-[10px]"></i>

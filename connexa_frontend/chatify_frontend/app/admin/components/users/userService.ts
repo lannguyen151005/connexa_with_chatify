@@ -50,10 +50,10 @@ export const fetchAdminUsers = async (
       lockInfo: isLocked
         ? {
             isLocked: true,
-            reason: item.lock_reason || item.lockReason || 'Vi phạm chính sách cộng đồng',
-            lockedAt: item.locked_at || item.lockedAt || item.updated_at || new Date().toISOString(),
-            lockedUntil: item.lock_until || item.lockUntil || null,
-            lockedBy: item.locked_by || item.lockedBy || 'Hệ thống Quản trị',
+            reason: item.lockInfo?.reason || item.lock_reason || item.lockReason || 'Vi phạm chính sách cộng đồng',
+            lockedAt: item.lockInfo?.lockedAt || item.locked_at || item.lockedAt || item.updated_at || new Date().toISOString(),
+            lockedUntil: item.lockInfo?.lockedUntil || item.lock_until || item.lockUntil || null,
+            lockedBy: item.lockInfo?.lockedBy || item.locked_by || item.lockedBy || 'Hệ thống Quản trị',
           }
         : null,
     };

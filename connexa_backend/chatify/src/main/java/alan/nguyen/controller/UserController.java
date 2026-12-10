@@ -2,6 +2,7 @@ package alan.nguyen.controller;
 
 
 import alan.nguyen.common.ApiResponse;
+import alan.nguyen.dto.admin.AdminUserDTO;
 import alan.nguyen.dto.chatify.user.UpdateProfileDTO;
 import alan.nguyen.dto.chatify.user.UserDTO;
 import alan.nguyen.dto.connexa.user.ProfileDetailDTO;
@@ -47,7 +48,7 @@ public class UserController {
     @GET
     @Authenticated
     public Response getAll(){
-            List<User> list = userService.getAll();
+            List<AdminUserDTO> list = userService.getAll();
             return Response.ok(list).build();
     }
     @PUT
