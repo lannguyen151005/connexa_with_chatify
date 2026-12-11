@@ -10,6 +10,7 @@ import alan.nguyen.dto.connexa.post.CreatePostRequestDTO;
 import alan.nguyen.dto.connexa.post.PostResponseDTO;
 import alan.nguyen.dto.connexa.post.UpdatePostRequestDTO;
 import alan.nguyen.dto.moderation.PostModerationResult;
+import alan.nguyen.exception.ContentPolicyViolationException;
 import alan.nguyen.entity.Post;
 import alan.nguyen.entity.Report;
 import alan.nguyen.entity.User;
@@ -350,22 +351,15 @@ public class PostAiModerationTest {
             assertTrue(res.isEmpty(), "Không được bắt nhầm câu bình thường: " + clean);
         }
 
-        // End-to-end async: đăng bài "dit me may" phải tự tạo Report ngay dù không gọi tới LLM
+        // End-to-end: keyword BLOCK phải từ chối trước khi tạo Post và không gọi LLM.
         mockBehavior = content -> PostModerationResult.clean();
         int callsBefore = classifierCalls.get();
 
-        PostResponseDTO profanityPost = postService.createPost(normalUser.getId(), CreatePostRequestDTO.builder()
-                .content("dit me may")
-                .privacy(PostPrivacy.PUBLIC)
-                .build());
-        createdPostIds.add(profanityPost.getId());
-
-        Report flagged = waitUntil(
-                () -> reportRepo.findPendingAiReport(ReportTargetType.POST, profanityPost.getId()),
-                5000);
-        assertNotNull(flagged, "Bài 'dit me may' phải bị gắn cờ PENDING tự động");
-        assertEquals("HARASSMENT", flagged.getReason());
-        assertEquals(ReportSource.AI_MODERATION, flagged.getSource());
+        assertThrows(ContentPolicyViolationException.class, () -> postService.createPost(
+                normalUser.getId(), CreatePostRequestDTO.builder()
+                        .content("dit me may")
+                        .privacy(PostPrivacy.PUBLIC)
+                        .build()));
         assertEquals(callsBefore, classifierCalls.get(), "Khi Tầng 1 đã bắt, không cần gọi tới LLM");
     }
 }

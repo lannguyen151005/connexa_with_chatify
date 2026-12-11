@@ -141,16 +141,6 @@ public class AdminController {
     }
 
     @GET
-    @Path("/system/bad-words")
-    public Response getBadWords() {
-        return Response.ok(Map.of(
-                "words", List.of(),
-                "action", "FLAG_FOR_REVIEW",
-                "scope", List.of("POST", "COMMENT")
-        )).build();
-    }
-
-    @GET
     @Path("/system/announcements")
     public Response getAnnouncements() {
         return Response.ok(List.of()).build();

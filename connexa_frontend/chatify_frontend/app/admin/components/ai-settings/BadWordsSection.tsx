@@ -27,7 +27,10 @@ export default function BadWordsSection({
   initialSettings,
   onRefresh,
 }: BadWordsSectionProps) {
-  const [settings, setSettings] = useState<BadWordSettings>(initialSettings);
+  const [settings, setSettings] = useState<BadWordSettings>({
+    ...initialSettings,
+    words: Array.isArray(initialSettings?.words) ? initialSettings.words : [],
+  });
   const [newKeyword, setNewKeyword] = useState('');
   const [newCategory, setNewCategory] = useState(CATEGORIES[0]);
   const [newSeverity, setNewSeverity] = useState<BadWordSeverity>('HIGH');

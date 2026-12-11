@@ -21,6 +21,24 @@ export const isAiSettingsMockEnabled = (): boolean => {
   return process.env.NEXT_PUBLIC_ADMIN_AI_SETTINGS_MOCK === 'true';
 };
 
+// Một số endpoint admin trả ApiResponse<T>, trong khi các endpoint cũ trả trực tiếp T.
+// Chuẩn hóa ở service để component không phải biết chi tiết envelope của backend.
+const unwrapApiResponse = <T>(payload: any): T => {
+  if (payload && typeof payload === 'object' && 'data' in payload && 'success' in payload) {
+    return payload.data as T;
+  }
+  return payload as T;
+};
+
+const normalizeBadWordSettings = (payload: any): BadWordSettings => {
+  const value = unwrapApiResponse<Partial<BadWordSettings>>(payload) || {};
+  return {
+    words: Array.isArray(value.words) ? value.words : [],
+    action: value.action === 'AUTO_HIDE' ? 'AUTO_HIDE' : 'FLAG_FOR_REVIEW',
+    scope: Array.isArray(value.scope) ? value.scope : ['POST', 'COMMENT'],
+  };
+};
+
 // ==========================================
 // 1. CHARLES AI API & SERVICE
 // ==========================================
@@ -69,7 +87,7 @@ export const fetchBadWords = async (): Promise<BadWordSettings> => {
   }
 
   const res = await api.get('/api/admin/system/bad-words');
-  return res.data;
+  return normalizeBadWordSettings(res.data);
 };
 
 export const addBadWordApi = async (item: Omit<BadWordItem, 'id' | 'createdAt'>): Promise<BadWordItem> => {
@@ -79,7 +97,7 @@ export const addBadWordApi = async (item: Omit<BadWordItem, 'id' | 'createdAt'>)
   }
 
   const res = await api.post('/api/admin/system/bad-words', item);
-  return res.data;
+  return unwrapApiResponse<BadWordItem>(res.data);
 };
 
 export const removeBadWordApi = async (id: string): Promise<boolean> => {

@@ -25,6 +25,8 @@ import alan.nguyen.service.FriendshipService;
 import alan.nguyen.service.NotificationService;
 import alan.nguyen.service.PostService;
 import alan.nguyen.service.moderation.PostSubmittedForModerationEvent;
+import alan.nguyen.service.moderation.ModerationKeywordFilter;
+import alan.nguyen.exception.ContentPolicyViolationException;
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import io.quarkus.panache.common.Page;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -68,15 +70,21 @@ public class PostServiceImpl implements PostService {
     @Inject
     Event<PostSubmittedForModerationEvent> moderationEvent;
 
+    @Inject
+    ModerationKeywordFilter keywordFilter;
+
     @Override
     @Transactional
     public PostResponseDTO createPost(UUID currentUserId, CreatePostRequestDTO dto) {
         User author = userRepo.findByIdOptional(currentUserId)
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy thông tin người dùng"));
 
+        String content = dto.getContent().trim();
+        enforceKeywordPolicy(currentUserId, content);
+
         Post post = Post.builder()
                 .author(author)
-                .content(dto.getContent().trim())
+                .content(content)
                 .privacy(dto.getPrivacy() != null ? dto.getPrivacy() : PostPrivacy.PUBLIC)
                 .like_count(0)
                 .comment_count(0)
@@ -224,6 +232,11 @@ public class PostServiceImpl implements PostService {
         PostPrivacy previousPrivacy = post.getPrivacy();
         String trimmedContent = dto.getContent().trim();
 
+        boolean contentChanged = !Objects.equals(previousContent, trimmedContent);
+        if (contentChanged) {
+            enforceKeywordPolicy(currentUserId, trimmedContent);
+        }
+
         post.setContent(trimmedContent);
         if (dto.getPrivacy() != null) {
             post.setPrivacy(dto.getPrivacy());
@@ -234,7 +247,6 @@ public class PostServiceImpl implements PostService {
         hashtagService.syncPostHashtags(post, post.getContent());
         List<String> tags = hashtagService.getHashtagNamesByPostId(post.getId());
 
-        boolean contentChanged = !Objects.equals(previousContent, trimmedContent);
         boolean openedFromPrivate = previousPrivacy == PostPrivacy.PRIVATE && post.getPrivacy() != PostPrivacy.PRIVATE;
         if (contentChanged || openedFromPrivate) {
             moderationEvent.fire(new PostSubmittedForModerationEvent(
@@ -249,6 +261,31 @@ public class PostServiceImpl implements PostService {
         }
 
         return PostResponseDTO.fromEntity(post, tags);
+    }
+
+    private void enforceKeywordPolicy(UUID authorId, String content) {
+        try {
+            keywordFilter.checkForBlocking(content, List.of())
+                    .ifPresent(result -> {
+                        String category = result.category() == null || result.category().isBlank()
+                                ? "OTHER" : result.category();
+                        try {
+                            notificationService.notifyContentPolicyViolation(
+                                    authorId,
+                                    authorId,
+                                    "Bài viết không được chấp nhận vì vi phạm Chính sách cộng đồng (" + category + ")."
+                            );
+                        } catch (RuntimeException notificationFailure) {
+                            // Không được làm cho nội dung vi phạm được lưu thành công nếu cảnh báo lỗi.
+                        }
+                        throw new ContentPolicyViolationException(category);
+                    });
+        } catch (ContentPolicyViolationException violation) {
+            throw violation;
+        } catch (RuntimeException filterFailure) {
+            // Không fail-open khi Database/cache moderation gặp lỗi trong luồng đăng bài.
+            throw filterFailure;
+        }
     }
 
     @Override

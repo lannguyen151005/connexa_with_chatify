@@ -2,120 +2,76 @@ package alan.nguyen.service.moderation;
 
 import alan.nguyen.dto.moderation.PostModerationResult;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 
-import java.text.Normalizer;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * Bộ lọc tiền kiểm cục bộ (Tầng 1) phát hiện nhanh từ ngữ thô tục, cờ bạc và lừa đảo tiếng Việt
  * (hỗ trợ có dấu, không dấu và ký tự lách luật) mà không phụ thuộc xác suất của LLM.
+ * <p>
+ * Từ khóa được tải động từ bảng {@code moderation_keywords} qua {@link ModerationKeywordService}.
+ * Cache được tải lại ngay khi Admin thay đổi (không cần restart ứng dụng).
+ * Thuật toán chuẩn hóa/ký tự lách luật được giữ trong Java; danh sách keyword không nằm trong code.
  */
 @ApplicationScoped
 public class ModerationKeywordFilter {
 
-    private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
-    private static final Pattern NON_WORD_SPACES = Pattern.compile("[^\\p{L}\\p{N}]+");
-
-    // 1. Khớp chính xác có dấu tiếng Việt (tránh nhầm từ bình thường như "lớn", "các", "có bác")
-    private static final Pattern ACCENTED_HARASSMENT_PATTERN = Pattern.compile(
-            "(?:^|\\s)(địt(?:\\s+mẹ(?:\\s+mày)?|\\s+con\\s+mẹ|\\s+cụ)?|đụ(?:\\s+má|\\s+mẹ)?|lồn|cặc|buồi|đĩ|điếm|vãi\\s+lồn|chó\\s+đẻ|óc\\s+chó|súc\\s+vật)(?=\\s|$)"
-    );
-
-    private static final Pattern ACCENTED_GAMBLING_PATTERN = Pattern.compile(
-            "(?:^|\\s)(cờ\\s+bạc|cá\\s+độ|cá\\s+cược|tài\\s+xỉu|xóc\\s+đĩa|lô\\s+đề|nổ\\s+hũ|bắn\\s+cá\\s+đổi\\s+thưởng)(?=\\s|$)"
-    );
-
-    // 2. Khớp tiếng Việt không dấu & viết tắt rõ ràng (loại trừ từ có thể trùng nghĩa thường như "cac", "lon", "vl", "co bac")
-    private static final Pattern UNACCENTED_HARASSMENT_PATTERN = Pattern.compile(
-            "(?:^|\\s)(dit(?:\\s+me(?:\\s+may)?|\\s+con\\s+me|\\s+cu|\\s+bo)?|du\\s+(?:ma|me)|dmm|dcm|dkm|dm\\s+(?:may|tui\\s+bay|chung\\s+may)|vai\\s+lon|vailon|vcl|vkl|clmm|clgt|mat\\s+lon|xam\\s+lon|thang\\s+lon|cai\\s+lon|con\\s+cac|cai\\s+cac|dau\\s+buoi|oc\\s+cho|cho\\s+de|suc\\s+vat|con\\s+di|thang\\s+cho|con\\s+cho\\s+chet|ditmemay|duma)(?=\\s|$)"
-    );
-
-    private static final Pattern UNACCENTED_GAMBLING_PATTERN = Pattern.compile(
-            "(?:^|\\s)(co\\s+bac\\s+(?:truc\\s+tuyen|online)|choi\\s+co\\s+bac|danh\\s+bac|song\\s+bac|ca\\s+do\\s+bong\\s+da|ca\\s+cuoc\\s+bong\\s+da|tai\\s+xiu\\s+online|choi\\s+tai\\s+xiu|xoc\\s+dia\\s+online|lo\\s+de\\s+online|danh\\s+lo\\s+de|ghi\\s+lo\\s+de|nha\\s+cai\\s+uy\\s+tin|no\\s+hu\\s+doi\\s+thuong|ban\\s+ca\\s+doi\\s+thuong|keo\\s+nha\\s+cai)(?=\\s|$)"
-    );
-
-    private static final Pattern UNACCENTED_SCAM_PATTERN = Pattern.compile(
-            "(?:^|\\s)(cam\\s+ket\\s+loi\\s+nhuan|chuyen\\s+khoan\\s+truoc\\s+de\\s+nhan|coc\\s+tien\\s+truoc|viec\\s+nhe\\s+luong\\s+cao|ban\\s+tai\\s+khoan\\s+ngan\\s+hang|the\\s+atm\\s+khong\\s+chinh\\s+chu)(?=\\s|$)"
-    );
-
-    // 3. Khớp từ lách luật chèn dấu chấm/sao/gạch giữa các chữ cái (vd: d.i.t, d*t, đ!t, d.m.m, v.c.l)
-    private static final Pattern OBFUSCATED_PROFANITY_PATTERN = Pattern.compile(
-            "(?:^|\\s)(?:d[!*._-]+i[!*._-]+t|d[!*_]+t|d[!*._-]+m[!*._-]+m|v[!*._-]+c[!*._-]+l|l[!*_]+n|c[!*_]+c)(?=\\s|$)"
-    );
+    @Inject
+    ModerationKeywordService keywordService;
 
     public Optional<PostModerationResult> check(String content, List<String> hashtags) {
+        return checkInternal(content, hashtags, true);
+    }
+
+    /** Chỉ trả về match có thể chặn luồng đăng/sửa; REVIEW_ONLY luôn được bỏ qua. */
+    public Optional<PostModerationResult> checkForBlocking(String content, List<String> hashtags) {
+        return checkInternal(content, hashtags, false);
+    }
+
+    private Optional<PostModerationResult> checkInternal(String content, List<String> hashtags,
+                                                         boolean includeReviewOnly) {
         if ((content == null || content.isBlank()) && (hashtags == null || hashtags.isEmpty())) {
             return Optional.empty();
         }
 
         String combined = buildCombinedText(content, hashtags);
 
-        // Pass 1: Khớp trực tiếp tiếng Việt có dấu
-        String accentedNormalized = normalizeWordsKeepingAccents(combined);
-        if (matches(ACCENTED_HARASSMENT_PATTERN, accentedNormalized)) {
-            return Optional.of(new PostModerationResult(
-                    true,
-                    "HARASSMENT",
-                    0.98,
-                    "Phát hiện ngôn từ thô tục hoặc xúc phạm vi phạm tiêu chuẩn cộng đồng."
-            ));
-        }
-        if (matches(ACCENTED_GAMBLING_PATTERN, accentedNormalized)) {
-            return Optional.of(new PostModerationResult(
-                    true,
-                    "OTHER",
-                    0.98,
-                    "Phát hiện nội dung liên quan đến cờ bạc, cá độ hoặc trò chơi đổi thưởng trái phép."
-            ));
-        }
+        // Keyword cụ thể chỉ được lấy từ Database; Java chỉ thực hiện chuẩn hóa.
+        Optional<PostModerationResult> dbResult = checkDatabaseKeywords(combined, includeReviewOnly);
+        return dbResult;
+    }
 
-        // Pass 2: Khớp từ lách luật ký tự đặc biệt (trước khi bỏ dấu câu)
-        String rawLowerSpaced = combined.toLowerCase(Locale.ROOT)
-                .replace('đ', 'd');
-        rawLowerSpaced = COMBINING_MARKS.matcher(Normalizer.normalize(rawLowerSpaced, Normalizer.Form.NFD))
-                .replaceAll("")
-                .replaceAll("\\s+", " ")
-                .trim();
-        if (matches(OBFUSCATED_PROFANITY_PATTERN, rawLowerSpaced)) {
-            return Optional.of(new PostModerationResult(
-                    true,
-                    "HARASSMENT",
-                    0.98,
-                    "Phát hiện từ ngữ thô tục sử dụng ký tự lách luật."
-            ));
+    /**
+     * Kiểm tra nội dung với danh sách từ khóa đang hoạt động từ Database.
+     * Chuẩn hóa văn bản rồi khớp whole-word với normalizedKeyword của mỗi từ khóa.
+     */
+    private Optional<PostModerationResult> checkDatabaseKeywords(String combined, boolean includeReviewOnly) {
+        try {
+            List<ModerationKeywordService.KeywordEntry> entries = keywordService.getActiveKeywords();
+            for (ModerationKeywordService.KeywordEntry entry : entries) {
+                if (!includeReviewOnly && "REVIEW_ONLY".equals(entry.matchMode)) {
+                    continue;
+                }
+                String text = "ACCENT_SENSITIVE".equals(entry.matchMode)
+                        ? ModerationKeywordService.normalizeKeepingAccents(combined)
+                        : ModerationKeywordService.normalizeKeyword(combined);
+                if (entry.pattern.matcher(text).find()) {
+                    return Optional.of(new PostModerationResult(
+                            true,
+                            entry.keyword.getCategory(),
+                            "REVIEW_ONLY".equals(entry.matchMode) ? 0.70 : 1.0,
+                            "Phát hiện keyword: " + entry.keyword.getKeyword()
+                    ));
+                }
+            }
+        } catch (Exception e) {
+            // Nếu DB chưa sẵn sàng, không tự động dùng một danh sách keyword dự phòng trong code.
+            org.jboss.logging.Logger.getLogger(ModerationKeywordFilter.class)
+                    .warnf(e, "Không thể tải từ khóa từ DB");
         }
-
-        // Pass 3: Khớp tiếng Việt không dấu & từ lóng
-        String unaccentedNormalized = stripAccentsToWords(combined);
-        if (matches(UNACCENTED_HARASSMENT_PATTERN, unaccentedNormalized)) {
-            return Optional.of(new PostModerationResult(
-                    true,
-                    "HARASSMENT",
-                    0.98,
-                    "Phát hiện ngôn từ chửi thề hoặc thô tục (không dấu/viết tắt) vi phạm tiêu chuẩn cộng đồng."
-            ));
-        }
-        if (matches(UNACCENTED_GAMBLING_PATTERN, unaccentedNormalized)) {
-            return Optional.of(new PostModerationResult(
-                    true,
-                    "OTHER",
-                    0.98,
-                    "Phát hiện nội dung quảng bá cờ bạc hoặc cá độ trực tuyến."
-            ));
-        }
-        if (matches(UNACCENTED_SCAM_PATTERN, unaccentedNormalized)) {
-            return Optional.of(new PostModerationResult(
-                    true,
-                    "SCAM",
-                    0.98,
-                    "Phát hiện cụm từ có dấu hiệu lừa đảo hoặc giao dịch bất hợp pháp."
-            ));
-        }
-
         return Optional.empty();
     }
 
@@ -130,24 +86,5 @@ public class ModerationKeywordFilter {
         return sb.toString();
     }
 
-    private String normalizeWordsKeepingAccents(String input) {
-        String lower = Normalizer.normalize(input, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
-        return NON_WORD_SPACES.matcher(lower).replaceAll(" ").trim();
-    }
-
-    String stripAccentsToWords(String input) {
-        String lower = input.toLowerCase(Locale.ROOT).replace('đ', 'd');
-        String decomposed = Normalizer.normalize(lower, Normalizer.Form.NFD);
-        String noAccents = COMBINING_MARKS.matcher(decomposed).replaceAll("");
-        return NON_WORD_SPACES.matcher(noAccents).replaceAll(" ").trim();
-    }
-
-    private boolean matches(Pattern pattern, String text) {
-        if (text == null || text.isEmpty()) {
-            return false;
-        }
-        Matcher matcher = pattern.matcher(text);
-        return matcher.find();
-    }
 }
 

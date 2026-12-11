@@ -15,6 +15,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Event;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import jakarta.transaction.Transactional.TxType;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -213,5 +214,37 @@ public class NotificationService {
 //                        dto
 //                )
 //        );
+    }
+
+    /**
+     * Lưu cảnh báo chính sách trong transaction độc lập. Không dùng notifyUser vì
+     * cảnh báo được gửi cho chính tác giả, còn notifyUser cố ý bỏ qua self-notification.
+     */
+    @Transactional(value = TxType.REQUIRES_NEW)
+    public void notifyContentPolicyViolation(UUID receiverId, UUID actorId, String message) {
+        User actor = userRepo.findByIdOptional(actorId)
+                .orElseThrow(() -> new NotFoundException("Actor not found"));
+        userRepo.findByIdOptional(receiverId)
+                .orElseThrow(() -> new NotFoundException("Receiver not found"));
+
+        Notification notification = new Notification();
+        notification.setReceiver_id(receiverId);
+        notification.setActor_id(actorId);
+        notification.setType(NortificationType.SYSTEM_WARNING);
+        notification.setMessage(message);
+        notification.set_read(false);
+        notification.setCreated_at(LocalDateTime.now());
+        notiRepo.persist(notification);
+
+        NotificationRealtimeDTO realtime = new NotificationRealtimeDTO();
+        realtime.setId(notification.getId());
+        realtime.setActorId(actorId);
+        realtime.setActorName(actor.getUsername());
+        realtime.setActorAvatar(actor.getAvatar_url());
+        realtime.setType(NortificationType.SYSTEM_WARNING);
+        realtime.setMessage(message);
+        realtime.setRead(false);
+        realtime.setCreatedAt(notification.getCreated_at());
+        notificationEvent.fire(new NotificationCreatedEvent(receiverId, realtime));
     }
 }

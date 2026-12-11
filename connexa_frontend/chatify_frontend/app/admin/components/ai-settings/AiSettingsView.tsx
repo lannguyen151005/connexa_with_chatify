@@ -37,7 +37,10 @@ export default function AiSettingsView() {
         fetchAnnouncements(),
       ]);
       setAiConfig(aiData);
-      setBadWords(bwData);
+      setBadWords({
+        ...bwData,
+        words: Array.isArray(bwData?.words) ? bwData.words : [],
+      });
       setAnnouncements(annData);
     } catch (error: any) {
       setErrorMessage(
@@ -108,7 +111,7 @@ export default function AiSettingsView() {
             <span>Bộ lọc Từ cấm</span>
             {badWords && (
               <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 text-slate-700">
-                {badWords.words.length}
+                {badWords.words?.length ?? 0}
               </span>
             )}
           </button>

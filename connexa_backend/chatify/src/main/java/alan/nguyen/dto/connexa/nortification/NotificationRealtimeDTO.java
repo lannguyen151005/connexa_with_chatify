@@ -18,6 +18,7 @@ public class NotificationRealtimeDTO {
 
     public UUID postId;
     public UUID commentId;
+    public String message;
 
     public boolean isRead;
     public LocalDateTime createdAt;
