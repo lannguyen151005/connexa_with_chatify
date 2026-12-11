@@ -147,6 +147,7 @@ public class ModerationKeywordService {
                 .build();
 
         keywordRepo.persist(entity);
+        refreshCache();
         // Cache được refresh ngay sau persist. Trong môi trường Quarkus với JTA,
         // persist diễn ra trong transaction; nếu transaction commit, cache sẽ đồng bộ.
         // Nếu transaction rollback, entity không tồn tại trong DB nhưng cache đã được load
@@ -184,6 +185,7 @@ public class ModerationKeywordService {
         }
 
         keywordRepo.persist(existing);
+        refreshCache();
         keywordChangedEvents.fire(new KeywordChangedEvent());
         return existing;
     }
@@ -199,6 +201,7 @@ public class ModerationKeywordService {
 
         existing.setEnabled(enabled);
         keywordRepo.persist(existing);
+        refreshCache();
         keywordChangedEvents.fire(new KeywordChangedEvent());
     }
 
@@ -213,6 +216,7 @@ public class ModerationKeywordService {
 
         existing.setEnabled(false);
         keywordRepo.persist(existing);
+        refreshCache();
         keywordChangedEvents.fire(new KeywordChangedEvent());
     }
 
@@ -279,10 +283,10 @@ public class ModerationKeywordService {
         if (category == null || category.isBlank()) return "OTHER";
         return switch (category.trim().toUpperCase(Locale.ROOT)) {
             case "HARASSMENT", "XÚC PHẠM & QUẤY RỐI" -> "HARASSMENT";
-            case "SCAM", "GIAN LẬN & LỪA ĐẢO" -> "SCAM";
+            case "SCAM", "GIAN LẬN", "GIAN LẬN & LỪA ĐẢO" -> "SCAM";
             case "SPAM" -> "SPAM";
             case "GAMBLING", "TỆ NẠN XÃ HỘI" -> "GAMBLING";
-            default -> "OTHER";
+            default -> category.trim();
         };
     }
 

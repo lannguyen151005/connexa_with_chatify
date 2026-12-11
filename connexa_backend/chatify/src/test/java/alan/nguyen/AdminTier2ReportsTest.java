@@ -309,6 +309,7 @@ public class AdminTier2ReportsTest {
         ResolveReportRequestDTO resolveDto = ResolveReportRequestDTO.builder()
                 .actionsTaken(List.of(ReportActionTaken.LOCK_USER))
                 .resolutionNotes("Khóa tài khoản 7 ngày để điều tra")
+                .lockDurationDays(7)
                 .build();
 
         reportService.resolveReport(adminUser.getId(), rep.getId(), resolveDto);
@@ -361,7 +362,8 @@ public class AdminTier2ReportsTest {
 
         Report dismissed = reportRepo.findById(rep.getId());
         assertEquals(ReportStatus.DISMISSED, dismissed.getStatus());
-        assertEquals(ReportActionTaken.DISMISSED, dismissed.getActionTaken());
+        assertTrue(dismissed.getActionTaken().contains("DISMISSED"),
+                "action_taken phải chứa DISMISSED trong JSON array");
         assertNotNull(dismissed.getResolvedAt());
 
         // Bài viết không bị ảnh hưởng

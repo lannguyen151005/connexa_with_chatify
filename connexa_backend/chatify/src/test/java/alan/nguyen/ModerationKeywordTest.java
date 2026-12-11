@@ -146,12 +146,18 @@ public class ModerationKeywordTest {
     @DisplayName("Không cho cập nhật thành từ khóa trùng sau chuẩn hóa (khác ID)")
     @Transactional
     public void testUpdateKeyword_DuplicateAfterNormalization() {
-        keywordService.createKeyword("test upd dup 1", "Cờ bạc", "HIGH", "ACCENT_INSENSITIVE", adminUserId);
-        ModerationKeyword kw2 = keywordService.createKeyword("test upd dup 2", "Cờ bạc", "HIGH", "ACCENT_INSENSITIVE", adminUserId);
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String firstKeyword = "test upd dup 1 " + suffix;
+        String secondKeyword = "test upd dup 2 " + suffix;
+        ModerationKeyword kw1 = keywordService.createKeyword(
+                firstKeyword, "Cờ bạc", "HIGH", "ACCENT_INSENSITIVE", adminUserId);
+        createdKeywordIds.add(kw1.getId());
+        ModerationKeyword kw2 = keywordService.createKeyword(
+                secondKeyword, "Cờ bạc", "HIGH", "ACCENT_INSENSITIVE", adminUserId);
         createdKeywordIds.add(kw2.getId());
 
         assertThrows(IllegalArgumentException.class, () ->
-                keywordService.updateKeyword(kw2.getId(), "test upd dup 1", "Cờ bạc", "HIGH", "ACCENT_INSENSITIVE"));
+                keywordService.updateKeyword(kw2.getId(), firstKeyword, "Cờ bạc", "HIGH", "ACCENT_INSENSITIVE"));
     }
 
     @Test
