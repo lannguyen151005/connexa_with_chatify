@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import api from "@/app/utils/api";
 import NotificationBell from "./NotificationBell";
+import Swal from "sweetalert2";
+import toast from "react-hot-toast";
 
 interface HeaderProps {
   isAdmin?: boolean;
@@ -174,6 +176,24 @@ export default function Header({
     setIsOpen(false);
     setKeyword("");
     router.push(url);
+  };
+
+  const handleLogout = async () => {
+    const result = await Swal.fire({
+      title: "Đăng xuất?",
+      icon: "question",
+      text: "Bạn chắc chắn muốn thoát chứ?",
+      showCancelButton: true,
+      confirmButtonText: "Xác nhận",
+      cancelButtonText: "Hủy",
+    });
+
+    if (!result.isConfirmed) return;
+
+    localStorage.removeItem("jwt_token");
+    localStorage.removeItem("user_id");
+    toast.success("Đăng xuất thành công!");
+    router.replace("/login");
   };
 
   const hasResults =
@@ -453,6 +473,16 @@ export default function Header({
             className="h-full w-full object-cover"
           />
         </Link>
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="p-1.5 transition hover:opacity-80"
+          title="Đăng xuất"
+          aria-label="Đăng xuất"
+        >
+          <i className="fas fa-sign-out-alt text-lg" />
+        </button>
       </div>
     </header>
   );
