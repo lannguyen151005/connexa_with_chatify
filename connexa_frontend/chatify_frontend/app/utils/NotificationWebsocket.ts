@@ -3,7 +3,8 @@ export interface NotificationMessage {
   id: string;
   receiver_id: string;
   actor_id: string;
-  type: "NEW_POST" | "POST_REACTION" | "POST_COMMENT";
+  type: "NEW_POST" | "POST_REACTION" | "POST_COMMENT" | "SYSTEM_WARNING";
+  message?: string | null;
   post_id: string | null;
   comment_id: string | null;
   is_read: boolean;

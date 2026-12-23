@@ -33,6 +33,9 @@ export default function NotificationDropdown({
       case "POST_COMMENT":
         return "đã bình luận bài viết của bạn";
 
+      case "SYSTEM_WARNING":
+        return "";
+
       default:
         return "đã tương tác với bạn";
     }
@@ -48,6 +51,9 @@ export default function NotificationDropdown({
 
       case "POST_COMMENT":
         return "fas fa-comment";
+
+      case "SYSTEM_WARNING":
+        return "fas fa-shield-halved";
 
       default:
         return "fas fa-bell";
@@ -160,10 +166,17 @@ export default function NotificationDropdown({
                   <div className="min-w-0 flex-1">
 
                     <p className="break-words text-sm text-gray-700">
-                      <span className="font-bold text-gray-900">
-                        {actor?.username ?? "Người dùng"}
-                      </span>{" "}
-                      {getMessage(item.type)}
+                      {item.type === "SYSTEM_WARNING" ? (
+                        <>
+                          <span className="font-bold text-gray-900">Cảnh báo hệ thống</span>{" "}
+                          {item.message || "Bạn có một thông báo từ Connexa."}
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-bold text-gray-900">{actor?.username ?? "Người dùng"}</span>{" "}
+                          {getMessage(item.type)}
+                        </>
+                      )}
                     </p>
 
                     <p className="mt-1 text-xs text-gray-400">

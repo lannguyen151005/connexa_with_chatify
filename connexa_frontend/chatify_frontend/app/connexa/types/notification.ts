@@ -4,7 +4,8 @@ export type NotificationType =
   | "POST_REACTION"
   | "POST_COMMENT"
   | "FRIEND_REQUEST"
-  | "FRIEND_ACCEPTED";
+  | "FRIEND_ACCEPTED"
+  | "SYSTEM_WARNING";
 
 export interface Notification {
   id: string;
@@ -13,12 +14,13 @@ export interface Notification {
   type: NotificationType;
   post_id: string | null;
   comment_id: string | null;
+  message: string | null;
   is_read: boolean;
   created_at: string;
 }
 
 export interface NotificationSocketMessage {
-  type: "NOTIFICATION";
+  type: "NOTIFICATION" | "NEW_NOTIFICATION";
   data: Notification;
 }
 

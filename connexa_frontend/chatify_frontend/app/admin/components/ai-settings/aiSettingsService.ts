@@ -23,18 +23,22 @@ export const isAiSettingsMockEnabled = (): boolean => {
 
 // Một số endpoint admin trả ApiResponse<T>, trong khi các endpoint cũ trả trực tiếp T.
 // Chuẩn hóa ở service để component không phải biết chi tiết envelope của backend.
-const unwrapApiResponse = <T>(payload: any): T => {
-  if (payload && typeof payload === 'object' && 'data' in payload && 'success' in payload) {
-    return payload.data as T;
+const unwrapApiResponse = <T>(payload: unknown): T => {
+  const value = payload as { data?: T; success?: boolean } | null;
+  if (value && 'data' in value && 'success' in value) {
+    return value.data as T;
   }
   return payload as T;
 };
 
-const normalizeBadWordSettings = (payload: any): BadWordSettings => {
+const normalizeBadWordSettings = (payload: unknown): BadWordSettings => {
   const value = unwrapApiResponse<Partial<BadWordSettings>>(payload) || {};
   return {
-    words: Array.isArray(value.words) ? value.words : [],
-    action: value.action === 'AUTO_HIDE' ? 'AUTO_HIDE' : 'FLAG_FOR_REVIEW',
+    words: Array.isArray(value.words) ? value.words.map((rawWord) => {
+      const word = rawWord as unknown as Record<string, unknown>;
+      return { ...(word as object), createdAt: word.createdAt ?? word.created_at, matchMode: word.matchMode ?? word.match_mode, enabled: word.enabled } as BadWordItem;
+    }) : [],
+    action: 'FLAG_FOR_REVIEW',
     scope: Array.isArray(value.scope) ? value.scope : ['POST', 'COMMENT'],
   };
 };
@@ -98,6 +102,18 @@ export const addBadWordApi = async (item: Omit<BadWordItem, 'id' | 'createdAt'>)
 
   const res = await api.post('/api/admin/system/bad-words', item);
   return unwrapApiResponse<BadWordItem>(res.data);
+};
+
+export const updateBadWordApi = async (
+  id: string,
+  updates: Partial<Pick<BadWordItem, 'keyword' | 'category' | 'severity' | 'matchMode'>>,
+): Promise<BadWordItem> => {
+  const res = await api.put(`/api/admin/system/bad-words/${id}`, updates);
+  return unwrapApiResponse<BadWordItem>(res.data);
+};
+
+export const toggleBadWordApi = async (id: string, enabled: boolean): Promise<void> => {
+  await api.patch(`/api/admin/system/bad-words/${id}/status`, { enabled });
 };
 
 export const removeBadWordApi = async (id: string): Promise<boolean> => {

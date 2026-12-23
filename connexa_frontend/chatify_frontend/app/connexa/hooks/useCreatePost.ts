@@ -4,7 +4,7 @@
 import { useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { CreatePostPayload, MediaType, Privacy, SelectedFile } from "../types/Post";
-import { createPost, uploadPostFile } from "../services/PostService";
+import { createPost, getContentPolicyCategory, isContentPolicyViolation, uploadPostFile } from "../services/PostService";
 
 
 export function useCreatePost(
@@ -99,12 +99,12 @@ export function useCreatePost(
       if (videoInputRef.current) videoInputRef.current.value = "";
     } catch (error: any) {
       console.error("Lỗi đăng bài viết:", error);
-
-      toast.error(
-        error?.response?.data?.message ||
-          error?.message ||
-          "Có lỗi xảy ra khi đăng bài viết."
-      );
+      if (isContentPolicyViolation(error)) {
+        const category = getContentPolicyCategory(error);
+        toast.error(`Không thể đăng bài viết: Bài viết của bạn chứa nội dung có dấu hiệu vi phạm Chính sách cộng đồng của Connexa.${category ? ` Danh mục: ${category}.` : ""}`);
+      } else {
+        toast.error(error?.response?.data?.message || error?.message || "Có lỗi xảy ra khi đăng bài viết.");
+      }
     } finally {
       setIsSubmitting(false);
     }

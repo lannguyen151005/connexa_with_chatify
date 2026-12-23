@@ -29,3 +29,26 @@ export async function createPost(payload: CreatePostPayload) {
 
   return result?.data ?? result;
 }
+
+type ApiError = { response?: { data?: { code?: string; category?: string; message?: string; data?: { code?: string; category?: string; message?: string } } }; message?: string };
+
+export function isContentPolicyViolation(error: unknown): boolean {
+  const value = error as ApiError;
+  return value?.response?.data?.code === "CONTENT_POLICY_VIOLATION"
+    || value?.response?.data?.data?.code === "CONTENT_POLICY_VIOLATION";
+}
+
+export function getContentPolicyCategory(error: unknown): string | null {
+  const value = error as ApiError;
+  return value?.response?.data?.data?.category
+    ?? value?.response?.data?.category
+    ?? null;
+}
+
+export function getApiErrorMessage(error: unknown, fallback: string): string {
+  const value = error as ApiError;
+  return value?.response?.data?.message
+    ?? value?.response?.data?.data?.message
+    ?? value?.message
+    ?? fallback;
+}

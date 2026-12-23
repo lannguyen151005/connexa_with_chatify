@@ -60,6 +60,7 @@ export function NotificationProvider({
     type: raw.type,
     post_id: raw.post_id ?? raw.postId ?? null,
     comment_id: raw.comment_id ?? raw.commentId ?? null,
+    message: raw.message ?? null,
     is_read: raw.is_read ?? raw.isRead ?? raw.read ?? false,
     created_at: raw.created_at ?? raw.createdAt,
   });
@@ -115,7 +116,13 @@ export function NotificationProvider({
         normalizeNotification
       );
 
-      setNotifications(items);
+      setNotifications((previous) => {
+        const merged = new Map(items.map((item) => [item.id, item]));
+        previous.forEach((item) => merged.set(item.id, item));
+        return Array.from(merged.values())
+          .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+          .slice(0, 20);
+      });
 
       // Lấy danh sách actor không trùng nhau
       const actorIds = [

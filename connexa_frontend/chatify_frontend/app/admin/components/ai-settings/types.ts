@@ -12,13 +12,16 @@ export interface CharlesAiConfig {
 }
 
 export type BadWordSeverity = 'HIGH' | 'MEDIUM' | 'LOW';
-export type BadWordAction = 'FLAG_FOR_REVIEW' | 'AUTO_HIDE';
+export type BadWordAction = 'FLAG_FOR_REVIEW';
+export type BadWordMatchMode = 'ACCENT_INSENSITIVE' | 'ACCENT_SENSITIVE' | 'REVIEW_ONLY';
 
 export interface BadWordItem {
   id: string;
   keyword: string;
   severity: BadWordSeverity;
   category: string;
+  matchMode?: BadWordMatchMode;
+  enabled?: boolean;
   createdAt: string;
 }
 

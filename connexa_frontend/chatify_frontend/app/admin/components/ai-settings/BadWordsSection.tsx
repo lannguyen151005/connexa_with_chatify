@@ -1,314 +1,86 @@
 "use client";
 
-import React, { useState } from 'react';
-import toast from 'react-hot-toast';
-import Swal from 'sweetalert2';
-import { BadWordItem, BadWordSeverity, BadWordSettings } from './types';
-import {
-  addBadWordApi,
-  removeBadWordApi,
-  updateBadWordActionApi,
-} from './aiSettingsService';
+import React, { useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
+import Swal from "sweetalert2";
+import { BadWordItem, BadWordMatchMode, BadWordSeverity, BadWordSettings } from "./types";
+import { addBadWordApi, removeBadWordApi, toggleBadWordApi, updateBadWordApi, updateBadWordActionApi } from "./aiSettingsService";
 
-interface BadWordsSectionProps {
-  initialSettings: BadWordSettings;
-  onRefresh: () => void;
+interface Props { initialSettings: BadWordSettings; onRefresh: () => void; }
+const CATEGORIES = [["HARASSMENT", "Xúc phạm & Quấy rối"], ["SCAM", "Gian lận & Lừa đảo"], ["SPAM", "Spam"], ["GAMBLING", "Tệ nạn xã hội"], ["OTHER", "Khác"]] as const;
+const MATCH_MODES: Array<[BadWordMatchMode, string]> = [["ACCENT_INSENSITIVE", "Không phân biệt dấu"], ["ACCENT_SENSITIVE", "Phân biệt dấu"], ["REVIEW_ONLY", "Chỉ xem xét, không chặn"]];
+
+function errorMessage(error: any, fallback: string): string {
+  const status = error?.response?.status;
+  if (status === 409) return "Từ khóa đã tồn tại sau chuẩn hóa.";
+  if (status === 401 || status === 403) return "Bạn không có quyền thực hiện thao tác này.";
+  if (status === 404) return "Không tìm thấy từ khóa.";
+  if (status === 400 || status === 422) return error?.response?.data?.message || "Dữ liệu từ khóa không hợp lệ.";
+  return error?.response?.data?.message || error?.message || fallback;
 }
 
-const CATEGORIES = [
-  "Gian lận & Lừa đảo",
-  "Tệ nạn xã hội",
-  "Xúc phạm & Quấy rối",
-  "Nội dung độc hại",
-  "Khác",
-];
+export default function BadWordsSection({ initialSettings, onRefresh }: Props) {
+  const [settings, setSettings] = useState<BadWordSettings>({ ...initialSettings, words: initialSettings?.words ?? [] });
+  const [keyword, setKeyword] = useState("");
+  const [category, setCategory] = useState("SCAM");
+  const [severity, setSeverity] = useState<BadWordSeverity>("HIGH");
+  const [matchMode, setMatchMode] = useState<BadWordMatchMode>("ACCENT_INSENSITIVE");
+  const [editing, setEditing] = useState<BadWordItem | null>(null);
+  const [search, setSearch] = useState("");
+  const [busy, setBusy] = useState(false);
 
-export default function BadWordsSection({
-  initialSettings,
-  onRefresh,
-}: BadWordsSectionProps) {
-  const [settings, setSettings] = useState<BadWordSettings>({
-    ...initialSettings,
-    words: Array.isArray(initialSettings?.words) ? initialSettings.words : [],
-  });
-  const [newKeyword, setNewKeyword] = useState('');
-  const [newCategory, setNewCategory] = useState(CATEGORIES[0]);
-  const [newSeverity, setNewSeverity] = useState<BadWordSeverity>('HIGH');
-  const [isAdding, setIsAdding] = useState(false);
-  const [searchFilter, setSearchFilter] = useState('');
+  useEffect(() => setSettings({ ...initialSettings, words: Array.isArray(initialSettings?.words) ? initialSettings.words : [] }), [initialSettings]);
+  const words = useMemo(() => settings.words.filter((item) => { const q = search.trim().toLowerCase(); return !q || item.keyword.toLowerCase().includes(q) || item.category.toLowerCase().includes(q); }), [settings.words, search]);
 
-  // Add new word
-  const handleAddWord = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanWord = newKeyword.trim().toLowerCase();
-    if (!cleanWord) return;
-
-    // Check duplicate
-    if (settings.words.some((w) => w.keyword.toLowerCase() === cleanWord)) {
-      toast.error("Từ khóa này đã tồn tại trong danh sách cấm!");
-      return;
-    }
-
-    setIsAdding(true);
-    try {
-      const added = await addBadWordApi({
-        keyword: cleanWord,
-        severity: newSeverity,
-        category: newCategory,
-      });
-      setSettings((prev) => ({
-        ...prev,
-        words: [added, ...prev.words],
-      }));
-      setNewKeyword('');
-      toast.success(`Đã thêm từ cấm "${cleanWord}" vào danh sách!`);
-      onRefresh();
-    } catch (error) {
-      toast.error("Lỗi khi thêm từ cấm!");
-    } finally {
-      setIsAdding(false);
-    }
+  const addWord = async (event: React.FormEvent) => {
+    event.preventDefault(); const value = keyword.trim(); if (!value) return; setBusy(true);
+    try { const added = await addBadWordApi({ keyword: value, category, severity, matchMode }); setSettings((s) => ({ ...s, words: [added, ...s.words] })); setKeyword(""); toast.success("Đã thêm từ khóa."); onRefresh(); }
+    catch (error) { toast.error(errorMessage(error, "Không thể thêm từ khóa.")); } finally { setBusy(false); }
   };
 
-  // Remove word
-  const handleRemoveWord = async (item: BadWordItem) => {
-    try {
-      await removeBadWordApi(item.id);
-      setSettings((prev) => ({
-        ...prev,
-        words: prev.words.filter((w) => w.id !== item.id),
-      }));
-      toast.success(`Đã gỡ bỏ từ cấm "${item.keyword}"`);
-      onRefresh();
-    } catch (error) {
-      toast.error("Lỗi khi xóa từ cấm!");
-    }
+  const saveEdit = async () => {
+    if (!editing || !editing.keyword.trim()) return; setBusy(true);
+    try { const updated = await updateBadWordApi(editing.id, { keyword: editing.keyword.trim(), category: editing.category, severity: editing.severity, matchMode: editing.matchMode ?? "ACCENT_INSENSITIVE" }); setSettings((s) => ({ ...s, words: s.words.map((w) => w.id === updated.id ? { ...w, ...updated } : w) })); setEditing(null); toast.success("Đã cập nhật từ khóa."); onRefresh(); }
+    catch (error) { toast.error(errorMessage(error, "Không thể cập nhật từ khóa.")); } finally { setBusy(false); }
   };
 
-  // Change action mode
-  const handleChangeAction = async (newAction: BadWordSettings['action']) => {
-    try {
-      await updateBadWordActionApi(newAction);
-      setSettings((prev) => ({ ...prev, action: newAction }));
-      toast.success(
-        newAction === 'FLAG_FOR_REVIEW'
-          ? "Đã kích hoạt chế độ: Tự động tạo báo cáo chuyển đến Trung tâm Kiểm duyệt"
-          : "Đã kích hoạt chế độ: Tự động ẩn nội dung khi vi phạm"
-      );
-      onRefresh();
-    } catch (error) {
-      toast.error("Lỗi khi đổi chế độ xử lý!");
-    }
+  const toggle = async (item: BadWordItem) => {
+    const enabled = item.enabled === false;
+    try { await toggleBadWordApi(item.id, enabled); setSettings((s) => ({ ...s, words: s.words.map((w) => w.id === item.id ? { ...w, enabled } : w) })); toast.success(enabled ? "Đã bật từ khóa." : "Đã tắt từ khóa."); onRefresh(); }
+    catch (error) { toast.error(errorMessage(error, "Không thể thay đổi trạng thái từ khóa.")); }
   };
 
-  // Filtered words
-  const filteredWords = settings.words.filter(
-    (w) =>
-      w.keyword.toLowerCase().includes(searchFilter.toLowerCase().trim()) ||
-      w.category.toLowerCase().includes(searchFilter.toLowerCase().trim())
-  );
+  const disable = async (item: BadWordItem) => {
+    const result = await Swal.fire({ title: "Vô hiệu hóa từ khóa?", text: `Từ khóa “${item.keyword}” sẽ được soft deactivate.`, icon: "warning", showCancelButton: true, confirmButtonText: "Vô hiệu hóa", cancelButtonText: "Hủy" });
+    if (!result.isConfirmed) return;
+    try { await removeBadWordApi(item.id); setSettings((s) => ({ ...s, words: s.words.map((w) => w.id === item.id ? { ...w, enabled: false } : w) })); toast.success("Đã vô hiệu hóa từ khóa."); onRefresh(); }
+    catch (error) { toast.error(errorMessage(error, "Không thể vô hiệu hóa từ khóa.")); }
+  };
 
-  return (
-    <div className="space-y-6">
-      {/* 1. Policy & Workflow Banner */}
-      <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200/80 shadow-xs space-y-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-lg shrink-0">
-            <i className="fas fa-shield-halved"></i>
-          </div>
-          <div>
-            <h3 className="text-base font-bold text-slate-800">
-              Bộ lọc Từ khóa Cấm & Kiểm duyệt Tự động
-            </h3>
-            <p className="text-xs text-slate-500">
-              Quét tự động nội dung Bài viết (POST) và Bình luận (COMMENT) để phát hiện vi phạm
-            </p>
-          </div>
-        </div>
+  return <div className="space-y-6">
+    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs md:p-6">
+      <h3 className="text-base font-bold text-slate-800">Bộ lọc từ khóa</h3>
+      <p className="mt-1 text-xs text-slate-500">REVIEW_ONLY chỉ phát hiện để xem xét; các match mode còn lại có thể chặn nội dung.</p>
+      <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs text-blue-800">Hành động hiện được hỗ trợ: <strong>FLAG_FOR_REVIEW</strong>. AUTO_HIDE chưa được triển khai và không khả dụng.</div>
+      <button type="button" disabled={settings.action === "FLAG_FOR_REVIEW" || busy} onClick={async () => { try { await updateBadWordActionApi("FLAG_FOR_REVIEW"); setSettings((s) => ({ ...s, action: "FLAG_FOR_REVIEW" })); toast.success("Đã cập nhật hành động."); onRefresh(); } catch (e) { toast.error(errorMessage(e, "Không thể cập nhật hành động.")); } }} className="mt-3 rounded-full bg-blue-600 px-4 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Đặt FLAG_FOR_REVIEW</button>
+    </section>
 
-        {/* Workflow Callout */}
-        <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs space-y-2">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <span className="font-bold text-slate-700">
-              Cơ chế xử lý khi phát hiện nội dung chứa từ khóa cấm:
-            </span>
-            <span className="text-[11px] text-blue-600 font-semibold bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-100">
-              Phạm vi: Bài viết (POST) & Bình luận (COMMENT)
-            </span>
-          </div>
+    <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs md:p-6">
+      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">Thêm từ khóa</h4>
+      <form onSubmit={addWord} className="grid grid-cols-1 gap-3 md:grid-cols-5">
+        <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Từ hoặc cụm từ" className="rounded-full border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs" required />
+        <select value={category} onChange={(e) => setCategory(e.target.value)} className="rounded-full border border-slate-200 bg-slate-50 px-3 text-xs">{CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        <select value={severity} onChange={(e) => setSeverity(e.target.value as BadWordSeverity)} className="rounded-full border border-slate-200 bg-slate-50 px-3 text-xs"><option value="HIGH">Cao</option><option value="MEDIUM">Vừa</option><option value="LOW">Thấp</option></select>
+        <select value={matchMode} onChange={(e) => setMatchMode(e.target.value as BadWordMatchMode)} className="rounded-full border border-slate-200 bg-slate-50 px-3 text-xs">{MATCH_MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        <button disabled={busy || !keyword.trim()} className="rounded-full bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50">Thêm từ khóa</button>
+      </form>
+    </section>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-            {/* Option 1: FLAG_FOR_REVIEW */}
-            <div
-              onClick={() => handleChangeAction('FLAG_FOR_REVIEW')}
-              className={`p-3.5 rounded-xl border transition-all cursor-pointer ${
-                settings.action === 'FLAG_FOR_REVIEW'
-                  ? 'bg-blue-50/60 border-blue-500 ring-2 ring-blue-500/20'
-                  : 'bg-white border-slate-200 hover:border-slate-300'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-1">
-                <span className="font-bold text-xs text-slate-800 flex items-center gap-1.5">
-                  <i className="fas fa-flag text-blue-600 text-xs"></i>
-                  Tạo báo cáo vi phạm (Khuyến nghị)
-                </span>
-                {settings.action === 'FLAG_FOR_REVIEW' && (
-                  <i className="fas fa-circle-check text-blue-600 text-sm"></i>
-                )}
-              </div>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                Tự động tạo đơn tố cáo và gửi về <strong>Trung tâm Báo cáo (Bước 4)</strong> để Quản trị viên xem xét ngữ cảnh trước khi đưa ra quyết định kỷ luật.
-              </p>
-            </div>
+    <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs md:p-6">
+      <div className="flex items-center justify-between gap-3"><h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">Danh sách ({settings.words.length})</h4><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm kiếm" className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs" /></div>
+      <div className="space-y-2">{words.map((item) => { const enabled = item.enabled !== false; return <div key={item.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-100 p-3 text-xs"><span className={`h-2 w-2 rounded-full ${enabled ? "bg-emerald-500" : "bg-slate-300"}`} /><strong className="min-w-32 text-slate-800">{item.keyword}</strong><span className="rounded-full bg-slate-100 px-2 py-1">{item.category}</span><span className="rounded-full bg-slate-100 px-2 py-1">{item.severity}</span><span className="rounded-full bg-slate-100 px-2 py-1">{item.matchMode ?? "ACCENT_INSENSITIVE"}</span><span className="ml-auto text-slate-400">{enabled ? "Đang bật" : "Đã tắt"}</span><button type="button" onClick={() => setEditing({ ...item })} className="rounded-full px-2 py-1 text-blue-600 hover:bg-blue-50">Sửa</button><button type="button" onClick={() => toggle(item)} className="rounded-full px-2 py-1 text-slate-600 hover:bg-slate-100">{enabled ? "Tắt" : "Bật"}</button><button type="button" onClick={() => disable(item)} disabled={!enabled} className="rounded-full px-2 py-1 text-rose-600 hover:bg-rose-50 disabled:opacity-40">Vô hiệu hóa</button></div>; })}{words.length === 0 && <p className="py-8 text-center text-xs text-slate-400">Không tìm thấy từ khóa.</p>}</div>
+    </section>
 
-            {/* Option 2: AUTO_HIDE */}
-            <div
-              onClick={() => handleChangeAction('AUTO_HIDE')}
-              className={`p-3.5 rounded-xl border transition-all cursor-pointer ${
-                settings.action === 'AUTO_HIDE'
-                  ? 'bg-amber-50/60 border-amber-500 ring-2 ring-amber-500/20'
-                  : 'bg-white border-slate-200 hover:border-slate-300'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-1">
-                <span className="font-bold text-xs text-slate-800 flex items-center gap-1.5">
-                  <i className="fas fa-eye-slash text-amber-600 text-xs"></i>
-                  Tự động ẩn ngay lập tức (Auto-Hide)
-                </span>
-                {settings.action === 'AUTO_HIDE' && (
-                  <i className="fas fa-circle-check text-amber-600 text-sm"></i>
-                )}
-              </div>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                Ẩn bài viết/bình luận ngay khi vừa đăng để ngăn chặn lan truyền nội dung độc hại (lưu ý có thể gây ẩn nhầm từ ngữ trích dẫn).
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Add New Keyword Form */}
-      <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200/80 shadow-xs space-y-4">
-        <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-2">
-          <i className="fas fa-plus-circle text-blue-600"></i>
-          Thêm Từ khóa cấm Mới
-        </h4>
-
-        <form onSubmit={handleAddWord} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          <div className="sm:col-span-5">
-            <input
-              type="text"
-              value={newKeyword}
-              onChange={(e) => setNewKeyword(e.target.value)}
-              placeholder="Nhập từ hoặc cụm từ nhạy cảm (vd: lừa đảo, cờ bạc...)"
-              className="w-full px-4 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-full focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-800 placeholder:text-slate-400"
-              required
-            />
-          </div>
-
-          <div className="sm:col-span-3">
-            <select
-              value={newCategory}
-              onChange={(e) => setNewCategory(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-full focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-800"
-            >
-              {CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="sm:col-span-2">
-            <select
-              value={newSeverity}
-              onChange={(e) => setNewSeverity(e.target.value as BadWordSeverity)}
-              className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-full focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-800"
-            >
-              <option value="HIGH">Mức độ: Cao</option>
-              <option value="MEDIUM">Mức độ: Vừa</option>
-              <option value="LOW">Mức độ: Thấp</option>
-            </select>
-          </div>
-
-          <div className="sm:col-span-2">
-            <button
-              type="submit"
-              disabled={isAdding || !newKeyword.trim()}
-              className="w-full py-2.5 px-4 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-full transition-colors shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
-            >
-              <i className="fas fa-plus text-[10px]"></i>
-              <span>Thêm từ</span>
-            </button>
-          </div>
-        </form>
-      </div>
-
-      {/* 3. Keywords Pill Grid & Search */}
-      <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200/80 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2">
-            <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-              Danh sách Từ khóa Cấm ({settings.words.length})
-            </h4>
-          </div>
-
-          {/* Quick Search */}
-          <div className="relative max-w-xs w-full">
-            <i className="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i>
-            <input
-              type="text"
-              value={searchFilter}
-              onChange={(e) => setSearchFilter(e.target.value)}
-              placeholder="Tìm nhanh từ khóa..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-full focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-800 placeholder:text-slate-400"
-            />
-          </div>
-        </div>
-
-        {/* Word Pills */}
-        {filteredWords.length === 0 ? (
-          <div className="py-8 text-center text-xs text-slate-400">
-            Không tìm thấy từ khóa nào phù hợp với bộ lọc tìm kiếm.
-          </div>
-        ) : (
-          <div className="flex flex-wrap gap-2.5 pt-1">
-            {filteredWords.map((item) => (
-              <div
-                key={item.id}
-                className="group inline-flex items-center gap-2 pl-3 pr-2 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-full transition-all text-xs"
-              >
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
-                    item.severity === 'HIGH'
-                      ? 'bg-rose-500'
-                      : item.severity === 'MEDIUM'
-                      ? 'bg-amber-500'
-                      : 'bg-slate-400'
-                  }`}
-                  title={`Mức độ: ${item.severity}`}
-                />
-                <span className="font-semibold text-slate-800">
-                  {item.keyword}
-                </span>
-                <span className="text-[10px] text-slate-400 bg-white px-2 py-0.5 rounded-full border border-slate-200/60">
-                  {item.category}
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() => handleRemoveWord(item)}
-                  title={`Xóa từ cấm "${item.keyword}"`}
-                  className="w-5 h-5 rounded-full hover:bg-rose-100 text-slate-400 hover:text-rose-600 flex items-center justify-center transition-colors cursor-pointer text-[10px]"
-                >
-                  <i className="fas fa-times"></i>
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+    {editing && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-4"><div className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-5 shadow-xl"><h3 className="font-bold text-slate-800">Chỉnh sửa từ khóa</h3><input value={editing.keyword} onChange={(e) => setEditing({ ...editing, keyword: e.target.value })} className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /><div className="grid grid-cols-3 gap-2"><select value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })} className="rounded-xl border border-slate-200 px-2 py-2 text-xs">{CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><select value={editing.severity} onChange={(e) => setEditing({ ...editing, severity: e.target.value as BadWordSeverity })} className="rounded-xl border border-slate-200 px-2 py-2 text-xs"><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select><select value={editing.matchMode ?? "ACCENT_INSENSITIVE"} onChange={(e) => setEditing({ ...editing, matchMode: e.target.value as BadWordMatchMode })} className="rounded-xl border border-slate-200 px-2 py-2 text-xs">{MATCH_MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div><div className="flex justify-end gap-2"><button type="button" onClick={() => setEditing(null)} className="rounded-full border px-4 py-2 text-xs">Hủy</button><button type="button" onClick={saveEdit} disabled={busy} className="rounded-full bg-blue-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Lưu</button></div></div></div>}
+  </div>;
 }

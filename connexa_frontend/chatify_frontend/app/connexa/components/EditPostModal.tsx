@@ -5,6 +5,7 @@ import React, { useEffect, useState } from "react";
 import type { PostInfo } from "../post-detail/types/post";
 import api from "@/app/utils/api";
 import toast from "react-hot-toast";
+import { getContentPolicyCategory, isContentPolicyViolation } from "../services/PostService";
 
 interface Props {
     post: PostInfo | null;
@@ -88,11 +89,12 @@ export default function EditPostModal({
             onClose();
         } catch (error: any) {
             console.error("Lỗi cập nhật bài viết:", error);
-
-            toast.error(
-                error?.response?.data?.message ||
-                "Không thể cập nhật bài viết!"
-            );
+            if (isContentPolicyViolation(error)) {
+                const category = getContentPolicyCategory(error);
+                toast.error(`Không thể đăng bài viết: Bài viết của bạn chứa nội dung có dấu hiệu vi phạm Chính sách cộng đồng của Connexa.${category ? ` Danh mục: ${category}.` : ""}`);
+            } else {
+                toast.error(error?.response?.data?.message || "Không thể cập nhật bài viết!");
+            }
         } finally {
             setSaving(false);
         }

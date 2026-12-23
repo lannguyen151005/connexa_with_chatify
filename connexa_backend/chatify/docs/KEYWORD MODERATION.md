@@ -340,4 +340,342 @@ Sau khi triển khai, cung cấp:
 7. Kết quả từng nhóm test.
 8. Các vấn đề còn tồn tại.
 
-**Tiêu chí hoàn thành:** Người dùng không thể tạo hoặc cập nhật bài viết chứa keyword có action BLOCK; bài viết và dữ liệu liên quan không bị lưu một phần; người dùng nhận được thông báo phù hợp; các bài hợp lệ và AI Moderation hậu kiểm hiện tại vẫn hoạt động bình thường.
+# **Tiêu chí hoàn thành:** Người dùng không thể tạo hoặc cập nhật bài viết chứa keyword có action BLOCK; bài viết và dữ liệu liên quan không bị lưu một phần; người dùng nhận được thông báo phù hợp; các bài hợp lệ và AI Moderation hậu kiểm hiện tại vẫn hoạt động bình thường.
+
+# GIAI ĐOẠN 1.3: FRONTEND INTEGRATION – KEYWORD MODERATION
+
+## 1. Bối cảnh dự án
+
+Dự án Connexa là mạng xã hội sử dụng:
+
+**Backend:**
+
+- Java 17, Quarkus 3.x.
+- PostgreSQL, Hibernate ORM, Panache.
+- JWT Authentication.
+- Notification + WebSocket.
+
+**Frontend:**
+
+- Next.js App Router.
+- React.
+- TypeScript.
+- Axios.
+- Tailwind CSS.
+
+Frontend nằm tại:
+
+`D:\Project\connexa_with_chatify\connexa_frontend\chatify_frontend`
+
+### Các giai đoạn Backend đã hoàn thành
+
+**Giai đoạn 1.1 – Keyword Management:**
+
+- Quản lý từ khóa trong PostgreSQL.
+- Admin có thể thêm, sửa, bật/tắt và vô hiệu hóa từ khóa.
+- Hỗ trợ `ACCENT_INSENSITIVE`, `ACCENT_SENSITIVE`, `REVIEW_ONLY`.
+- Category sử dụng mã chuẩn: `HARASSMENT`, `SCAM`, `SPAM`, `GAMBLING`, `OTHER`.
+- Có cơ chế soft deactivate.
+- API được bảo vệ bằng `@RolesAllowed("ADMIN")`.
+
+**Giai đoạn 1.2 – Backend Enforcement:**
+
+- `createPost()` và `updatePost()` đã tích hợp Keyword Filter.
+- Keyword BLOCK trả HTTP 422.
+- Error code: `CONTENT_POLICY_VIOLATION`.
+- Bài vi phạm không được lưu.
+- Không tạo Media/Hashtag.
+- Không phát AI moderation event.
+- Notification `SYSTEM_WARNING` được persist bằng `REQUIRES_NEW`.
+- WebSocket broadcast sau khi Notification commit.
+- Notification vẫn tồn tại khi transaction Post rollback.
+
+Các kiểm thử Backend đã đạt:
+
+- `ModerationKeywordTest`: 18/18.
+- `ContentPolicyIntegrationTest` + `ContentPolicyNotificationFailureTest`: 6/6.
+- `PostAiModerationTest`: 5/5.
+- `AdminTier2ReportsTest`: 18/18.
+
+**Nhiệm vụ hiện tại chỉ là hoàn thiện Frontend. Không xây dựng lại Backend.**
+
+---
+
+## 2. Mục tiêu Giai đoạn 1.3
+
+Hoàn thiện ba nhóm chức năng:
+
+1. Admin quản lý từ khóa cấm bằng giao diện thực tế.
+2. User nhận phản hồi chính xác khi đăng hoặc chỉnh sửa bài viết vi phạm.
+3. Notification `SYSTEM_WARNING` được hiển thị đúng và đồng bộ realtime.
+
+Ưu tiên tái sử dụng component, service, hook và UI hiện có. Không thiết kế lại toàn bộ giao diện.
+
+---
+
+## 3. Phần 1 – Admin: Quản lý Keyword Moderation
+
+### 3.1. Khảo sát
+
+Kiểm tra:
+
+- `app/admin/components/ai-settings/aiSettingsService.ts`
+- `app/admin/components/ai-settings/BadWordsSection.tsx`
+- Các type liên quan đến BadWords.
+- Các component AI Settings khác.
+- API Axios và response interceptor.
+
+Đọc Backend API contract hiện có để xác định chính xác request/response.
+
+### 3.2. Các chức năng cần hoàn thiện
+
+Admin phải có khả năng:
+
+**A. Xem danh sách từ khóa**
+
+- Lấy dữ liệu thật từ `GET /api/admin/system/bad-words`.
+- Không sử dụng Mock Data khi đang kết nối Backend thật.
+- Hiển thị keyword, category, severity, matchMode và trạng thái enabled.
+
+**B. Thêm từ khóa**
+
+- Nhập từ khóa.
+- Chọn category.
+- Chọn severity: HIGH, MEDIUM, LOW.
+- Chọn matchMode:
+  - ACCENT_INSENSITIVE.
+  - ACCENT_SENSITIVE.
+  - REVIEW_ONLY.
+- Validate dữ liệu trước khi gửi.
+- Sau khi thành công, cập nhật danh sách.
+
+**C. Chỉnh sửa từ khóa**
+
+- Cho phép cập nhật các thuộc tính được Backend hỗ trợ.
+- Không làm mất dữ liệu hiện có khi chỉ sửa một trường.
+- Hiển thị lỗi nếu keyword trùng sau chuẩn hóa.
+
+**D. Bật/tắt từ khóa**
+
+- Sử dụng `PATCH /api/admin/system/bad-words/{id}/status`.
+- Hiển thị trạng thái enabled.
+- Cập nhật giao diện sau khi API thành công.
+- Không chỉ thay đổi local state khi Backend thất bại.
+
+**E. Vô hiệu hóa từ khóa**
+
+- Tận dụng DELETE endpoint hiện có nếu Backend đã triển khai theo soft deactivate.
+- Có xác nhận trước khi thực hiện.
+- Không nhầm lẫn giữa vô hiệu hóa và xóa vật lý.
+
+### 3.3. Xử lý lỗi
+
+Đặc biệt xử lý:
+
+- HTTP 409: Từ khóa đã tồn tại sau chuẩn hóa.
+- HTTP 400/422: Dữ liệu không hợp lệ.
+- HTTP 401/403: Không đủ quyền.
+- HTTP 404: Không tìm thấy keyword.
+- HTTP 500: Lỗi Server.
+- Lỗi mạng.
+
+Không hiển thị thông báo thành công khi API thất bại.
+
+### 3.4. MatchMode
+
+Giao diện cần giải thích ngắn gọn:
+
+| MatchMode          | Giải thích                               |
+| ------------------ | ---------------------------------------- |
+| ACCENT_INSENSITIVE | Không phân biệt dấu tiếng Việt           |
+| ACCENT_SENSITIVE   | Phân biệt dấu                            |
+| REVIEW_ONLY        | Phát hiện để xem xét, không tự động chặn |
+
+Không để Admin nhầm REVIEW_ONLY với BLOCK.
+
+### 3.5. Action configuration
+
+Backend hiện có endpoint `PATCH /api/admin/system/bad-words/action`.
+
+Theo trạng thái hiện tại:
+
+- `FLAG_FOR_REVIEW` được hỗ trợ.
+- `AUTO_HIDE` trả HTTP 501 NOT_IMPLEMENTED.
+
+Yêu cầu:
+
+- Kiểm tra response và contract thực tế.
+- Chỉ cho phép cấu hình hành động Backend thực sự hỗ trợ.
+- Không hiển thị AUTO_HIDE như tính năng đang hoạt động.
+- Xử lý HTTP 501 rõ ràng nếu Frontend vẫn còn thành phần gọi tới option này.
+
+Không tự ý tạo thêm API hoặc giả lập chức năng AUTO_HIDE.
+
+---
+
+## 4. Phần 2 – User: Xử lý lỗi CONTENT_POLICY_VIOLATION
+
+### 4.1. Khảo sát
+
+Kiểm tra toàn bộ luồng tạo và chỉnh sửa bài viết:
+
+- `app/connexa/services/PostService.ts`
+- Các component tạo bài viết.
+- Các component chỉnh sửa bài viết.
+- Modal hoặc form đăng bài.
+- Axios interceptor.
+- Các lớp xử lý lỗi hiện có.
+
+Xác định chính xác các component đang sử dụng API create/update.
+
+Không chỉ sửa một form nếu dự án có nhiều điểm tạo bài viết.
+
+### 4.2. Nhận diện lỗi chính sách
+
+Khi Backend trả:
+
+```json
+{
+  "success": false,
+  "code": "CONTENT_POLICY_VIOLATION",
+  "message": "Bài viết chứa nội dung vi phạm chính sách.",
+  "data": {
+    "category": "HARASSMENT"
+  }
+}
+```
+
+Frontend phải nhận diện được `CONTENT_POLICY_VIOLATION`.
+
+Lưu ý: Kiểm tra cấu trúc lỗi thực tế qua ExceptionMapper và Axios interceptor. Không mặc định response luôn có cùng cấu trúc ví dụ.
+
+### 4.3. Hiển thị lỗi cho User
+
+Khi bị chặn, hiển thị thông báo:
+
+Tiêu đề: **Không thể đăng bài viết**
+
+Nội dung: "Bài viết của bạn chứa nội dung có dấu hiệu vi phạm Chính sách cộng đồng của Connexa. Vui lòng chỉnh sửa nội dung và thử lại."
+
+Có thể hiển thị category nếu Backend cung cấp.
+
+Không hiển thị:
+
+- Danh sách từ khóa cấm nội bộ.
+- Quy tắc phát hiện từ khóa.
+- Các pattern né bộ lọc.
+- Thông tin kỹ thuật của AI.
+
+### 4.4. Bảo toàn nội dung người dùng đang soạn
+
+Đây là yêu cầu bắt buộc.
+
+Khi nhận lỗi CONTENT_POLICY_VIOLATION:
+
+- Không reset textarea.
+- Không xóa nội dung đang soạn.
+- Không đóng modal.
+- Không điều hướng sang trang khác.
+- Không thêm Post vào News Feed.
+- Không xóa media preview hoặc dữ liệu hợp lệ đang chờ gửi.
+- Cho phép người dùng chỉnh sửa và gửi lại.
+
+Áp dụng cho cả:
+
+- Tạo bài viết.
+- Chỉnh sửa bài viết.
+
+Đặc biệt, không để lỗi chính sách bị xử lý chung như lỗi HTTP 500 hoặc lỗi mạng.
+
+### 4.5. Phân biệt các loại lỗi
+
+| Loại lỗi                 | Hành vi                       |
+| ------------------------ | ----------------------------- |
+| CONTENT_POLICY_VIOLATION | Hiển thị thông báo chính sách |
+| 400/422 khác             | Hiển thị lỗi validation       |
+| 401/403                  | Xử lý xác thực/quyền          |
+| 500                      | Thông báo lỗi Server          |
+| Network Error            | Thông báo kết nối             |
+
+Không làm thay đổi cách xử lý lỗi hiện tại của những API khác.
+
+---
+
+## 5. Phần 3 – Notification SYSTEM_WARNING
+
+### 5.1. Khảo sát
+
+Kiểm tra:
+
+- `app/connexa/types/notification.ts`
+- `app/connexa/hooks/useNotifications.ts`
+- `app/connexa/components/NotificationDropdown.tsx`
+- Notification service.
+- WebSocket connection và event handler.
+- Các component hiển thị notification khác.
+
+### 5.2. Bổ sung SYSTEM_WARNING
+
+Backend đã có loại notification:
+
+`SYSTEM_WARNING`
+
+Frontend cần hỗ trợ loại này trong notification type.
+
+Giao diện phải phân biệt thông báo hệ thống với:
+
+- Like.
+- Comment.
+- Follow.
+- Share.
+- Các notification tương tác khác.
+
+### 5.3. Hiển thị message
+
+Báo cáo Backend cho biết Notification có thể có:
+
+- `type`
+- `message`
+- `receiverId`
+- `postId` (có thể null).
+
+Yêu cầu:
+
+- Đọc và hiển thị đúng trường `message`.
+- Không dùng fallback kiểu "đã tương tác với bạn".
+- Hỗ trợ notification không có `postId`.
+- Nếu có `postId`, xử lý điều hướng theo logic hiện tại.
+- Nếu không có `postId`, không tạo link đến bài viết không tồn tại.
+
+### 5.4. Realtime WebSocket
+
+Đảm bảo:
+
+- Notification lấy từ Database được hiển thị đúng.
+- Notification nhận qua WebSocket được hiển thị đúng.
+- Không thêm trùng một Notification khi vừa nhận WebSocket vừa tải lại danh sách.
+- Badge số thông báo chưa đọc được cập nhật.
+- Khi đánh dấu đã đọc, trạng thái được đồng bộ.
+- WebSocket reconnect không tạo Notification trùng.
+
+Không thay đổi Backend WebSocket nếu Frontend chỉ cần điều chỉnh mapping.
+
+---
+
+## 6. Đồng bộ Mock và Backend thật
+
+Kiểm tra các biến môi trường Mock hiện tại.
+
+Yêu cầu:
+
+- Chế độ Backend thật phải sử dụng API thật.
+- Không hiển thị dữ liệu Mock như dữ liệu Database.
+- Mock phải có hành vi tương thích nếu vẫn được duy trì.
+- Không để Mock fallback âm thầm khi API thật thất bại.
+- Không làm thay đổi các chức năng AI Settings khác.
+
+---
+
+## 7. Những giới hạn quan trọng
+
+Đây chỉ là Giai
