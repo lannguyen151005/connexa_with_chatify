@@ -13,6 +13,7 @@ interface HeaderProps {
   isAdmin?: boolean;
   currentUser: any;
   onViewFriendList?: () => void;
+  initialSearchType?: SearchType;
 }
 
 interface SearchUser {
@@ -39,12 +40,15 @@ export default function Header({
   currentUser,
   onViewFriendList,
   isAdmin,
+  initialSearchType,
 }: HeaderProps) {
   const router = useRouter();
   const searchRef = useRef<HTMLDivElement>(null);
 
   const [keyword, setKeyword] = useState("");
-  const [searchType, setSearchType] = useState<SearchType>("users");
+  const [searchType, setSearchType] = useState<SearchType>(
+    initialSearchType ?? "users"
+  );
 
   const [users, setUsers] = useState<SearchUser[]>([]);
   const [posts, setPosts] = useState<SearchPost[]>([]);
@@ -341,7 +345,7 @@ export default function Header({
                           src={
                             user.avatar_url ||
                             user.avatarUrl ||
-                            "/default-avatar.png"
+                            "/logo.png"
                           }
                           alt={user.username}
                           className="h-10 w-10 shrink-0 rounded-full bg-gray-100 object-cover"
@@ -381,7 +385,7 @@ export default function Header({
                         <img
                           src={
                             post.author?.avatar_url ||
-                            "/default-avatar.png"
+                            "/logo.png"
                           }
                           alt={
                             post.author?.username ||
@@ -467,7 +471,7 @@ export default function Header({
             src={
               currentUser?.avatarUrl ||
               currentUser?.avatar_url ||
-              "/default-avatar.png"
+              "/logo.png"
             }
             alt="User avatar"
             className="h-full w-full object-cover"
