@@ -1,442 +1,407 @@
+
 "use client";
 
-import React, { useEffect, useState, useRef } from 'react';
-import { ConversationList } from './chat/ConversationList';
-import { ChatWindow } from './chat/ChatWindow';
-import api from './utils/api';
-import useWebSocket from 'react-use-websocket';
-import { CreateGroupModal } from './chat/CreateGroupModal';
-import { AddMemberModal } from './chat/AddMemberModal';
-import { UpdateProfileModal } from './chat/UpdateProfileModal';
-import toast from 'react-hot-toast';
-import Swal from 'sweetalert2';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState, useRef, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import CreatePostCard from "./connexa/components/CreatePostCard";
+import { FriendWidget } from "./connexa/components/FriendWidget";
+import Header from "./connexa/components/Header";
+import PostCard from "./connexa/components/PostCard";
+import Sidebar from "./connexa/components/Sidebar";
+import type { PostInfo } from "./connexa/post-detail/types/post";
+import api from "./utils/api";
+import { jwtDecode } from "jwt-decode";
 
-export default function ChatPage() {
+interface Friend {
+  id: string;
+  username: string;
+  avatar_url?: string;
+  isOnline?: boolean;
+}
 
+type FeedMode = "feed" | "discover" | "trending";
+
+type FeedApiPost = Omit<PostInfo, "isPinned"> & {
+  isPinned: unknown;
+};
+
+interface FeedApiPage {
+  items: FeedApiPost[];
+  page: number;
+  total_pages: number;
+  is_last: boolean;
+}
+
+interface FeedApiResponse {
+  data: FeedApiPage;
+}
+
+export default function ConnexaHomePage() {
   const router = useRouter();
+
   const [isAuthLoading, setIsAuthLoading] = useState(true);
+  const [friendList, setFriendList] = useState<Friend[]>([]);
+  const [myUserId, setMyUserId] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
 
-  const [conversations, setConversations] = useState([]);
-  const [messages, setMessages] = useState<any[]>([]);
+  // Feed mode
+  const [activeTab, setActiveTab] = useState<FeedMode>("feed");
 
-  const [isMobileChatOpen, setIsMobileChatOpen] = useState(false);
-  const [activeChat, setActiveChat] = useState({ id: "", name: "", avatar_url: "" });
-  const [typingText, setTypingText] = useState("");
+  const activeTabRef = useRef<FeedMode>("feed");
 
-  const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set);
-
+  // Posts
+  const [postList, setPostList] = useState<PostInfo[]>([]);
   const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(true);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [isLoadingPosts, setIsLoadingPosts] = useState(false);
+  const [hasMorePosts, setHasMorePosts] = useState(true);
 
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [openAddMemberModal, setOpenAddMemberModal] = useState(false);
-  const [showUpdateProfileModal, setShowUpdateProfileModal] = useState(false);
+  const observerRef = useRef<HTMLDivElement | null>(null);
 
-  const membersRef = useRef<any[]>([]);
-  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const isFetchingRef = useRef(false);
+  const pageRef = useRef(0);
+  const hasMoreRef = useRef(true);
 
-  const token = typeof window !== "undefined" ? localStorage.getItem("jwt_token") : "";
-  const myUserId = typeof window !== "undefined" ? localStorage.getItem("user_id") : "";
+  const pendingFetchRef = useRef(false);
 
   useEffect(() => {
-    const token = localStorage.getItem("jwt_token");
-    if (!token) {
-      router.push('/auth');
-    } else {
-
-      setIsAuthLoading(false);
-    }
-  }, [router]);
-
-  const fetchConversations = async () => {
-    try {
-      const res = await api.get('/api/conversations');
-
-      const formattedData = res.data.map((conv: any) => {
-        const timeString = new Date(conv.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        return {
-          id: conv.id,
-          name: conv.title || "Phòng chat chưa đặt tên",
-          lastMessage: "Bấm để xem tin nhắn...",
-          time: timeString,
-          avatar: conv.avatar_url,
-          isOnline: false
-        };
-      });
-
-      setConversations(formattedData);
-    } catch (error) {
-      console.error("Lỗi lấy danh sách phòng chat:", error);
-    }
-  };
-
-  const handleDeleteConversation = async (e: React.MouseEvent, id: string, name: string) => {
-    e.stopPropagation();
-
-    try {
-      // Lấy danh sách thành viên để kiểm tra quyền của mình
-      const membersRes = await api.get(`/api/conversations/${id}/members`);
-      const me = membersRes.data.find((m: any) => m.user_id === myUserId);
-      const myRole = me?.group_role || 'MEMBER';
-      const isAdmin = myRole === 'ADMIN';
-
-      // Tùy biến thông báo dựa theo chức vụ
-      const title = isAdmin ? "Xóa vĩnh viễn nhóm?" : "Thoát khỏi nhóm?";
-      const text = isAdmin
-        ? `Bạn là Quản trị viên. Bạn có chắc chắn muốn XÓA VĨNH VIỄN nhóm "${name}" không? Toàn bộ tin nhắn sẽ bị xóa.`
-        : `Bạn có chắc chắn muốn THOÁT KHỎI nhóm "${name}" không?`;
-
-      const result = await Swal.fire({
-        title: title,
-        text: text,
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonText: 'Xác nhận',
-        cancelButtonText: 'Hủy',
-        confirmButtonColor: '#d33'
-      });
-
-      // 3. Thực thi API tương ứng nếu xác nhận
-      if (result.isConfirmed) {
-        if (isAdmin) {
-          // Xóa luôn cuộc hội thoại
-          await api.delete(`/api/conversations/${id}`);
-          toast.success("Đã xóa nhóm thành công!");
-        } else {
-          // Thoát khỏi cuộc hội thoại (Xóa thành viên)
-          await api.delete(`/api/conversations/${id}/members/${myUserId}`);
-          toast.success("Đã rời nhóm thành công!");
-        }
-
-        // Tải lại danh sách nhóm bên trái
-        fetchConversations();
-
-        // NẾU NHÓM ĐANG MỞ CHÍNH LÀ NHÓM VỪA BỊ XÓA -> TẮT KHUNG CHAT BÊN PHẢI ĐI
-        if (activeChat.id === id) {
-          setActiveChat({ id: "", name: "", avatar_url: "" });
-          setMessages([]);
+      const token = localStorage.getItem("jwt_token");
+      if (token) {
+        try {
+          const decoded: any = jwtDecode(token);
+          if (decoded.groups.includes('ADMIN')) {
+            setIsAdmin(true);
+          }
+        } catch (error) {
+          console.error("Lỗi đọc token:", error);
         }
       }
-    } catch (error) {
-      console.error(error);
-      toast.error("Có lỗi xảy ra, vui lòng thử lại!");
-    }
-  };
+    }, []);
+    
+  // Load posts
+  const fetchPosts = useCallback(async () => {
+    if (isFetchingRef.current || !hasMoreRef.current) return;
 
-  useEffect(() => {
-    if (!isAuthLoading) {
-      fetchConversations();
-    }
-  }, [isAuthLoading]);
+    isFetchingRef.current = true;
+    setIsLoadingPosts(true);
 
-  const loadMoreMessages = async () => {
-    if (isLoadingMore || !hasMore || !activeChat.id) return;
-
-    setIsLoadingMore(true);
-    const nextPage = page + 1;
+    const mode = activeTabRef.current;
+    const currentPage = pageRef.current;
 
     try {
-      const [res] = await Promise.all([
-        api.get(`/api/messages/${activeChat.id}?page=${nextPage}&size=20`),
-        new Promise(resolve => setTimeout(resolve, 1700))
+      const endpoint =
+        mode === "trending"
+          ? "/api/v1/posts/trending"
+          : mode === "discover"
+          ? "/api/v1/posts/discover"
+          : "/api/v1/posts/feed";
+
+      const [response] = await Promise.all([
+        api.get<FeedApiResponse>(endpoint, {
+          params: {
+            page: currentPage,
+            size: 10,
+          },
+        }),
+        new Promise((resolve) => setTimeout(resolve, 500)),
       ]);
 
-      if (res.data.length < 20) {
-        setHasMore(false);
-      }
+      // Bỏ qua kết quả nếu người dùng đã chuyển tab
+      if (mode !== activeTabRef.current) return;
 
-      if (res.data.length > 0) {
-        const olderMessages = res.data.reverse().map((msg: any) => {
+      const pageData = response.data.data;
+      const items = pageData?.items;
 
-          const isBot = msg.user_id === "2d61b0d1-1512-494b-ba1d-bf1c55de1173";
-
-          const sender = membersRef.current.find((m: any) => m.user_id === msg.user_id);
-
-          return {
-            id: msg.id,
-            content: msg.content,
-            time: new Date(msg.created_at).toLocaleString('vi-VN', {
-              day: '2-digit',
-              month: '2-digit',
-              year: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit'
-            }),
-            isMe: msg.user_id === myUserId,
-            avatar: isBot ?
-              "https://res.cloudinary.com/dccrvc4ok/image/upload/v1779908725/m7kwsxat7fvqithiqogt.png" :
-              (sender?.avatar_url || (msg.user_id === myUserId ?
-                "https://mdbcdn.b-cdn.net/img/Photos/new-templates/bootstrap-chat/ava6-bg.webp"
-                : "https://mdbcdn.b-cdn.net/img/Photos/new-templates/bootstrap-chat/ava1-bg.webp")),
-            attachmentUrl: msg.attachment_url
-          };
-        });
-
-        setMessages(prev => [...olderMessages, ...prev]);
-        setPage(nextPage);
-      }
-    } catch (error) {
-      console.error("Lỗi tải thêm tin nhắn cũ:", error);
-    } finally {
-      setIsLoadingMore(false);
-    }
-  };
-
-  const handleSelectConversation = async (id: string, name: string, avatar: string) => {
-    setActiveChat({ id, name, avatar_url: avatar });
-    setIsMobileChatOpen(true);
-    setOnlineUsers(new Set);
-
-    setPage(0);
-    setHasMore(true);
-    setIsLoadingMore(false);
-
-    // Gọi API lấy thành viên nhóm trước và lưu vào membersRef
-    try {
-      const membersRes = await api.get(`/api/conversations/${id}/members`);
-      membersRef.current = membersRes.data;
-    } catch (error) {
-      console.error("Lỗi lấy danh sách thành viên:", error);
-      membersRef.current = [];
-    }
-
-    // Lấy danh sách tin nhắn và map avatar vào
-    try {
-      const res = await api.get(`/api/messages/${id}?page=0&size=20`);
-      const historyMessages = res.data.reverse().map(
-        (msg: any) => {
-          const isBot = msg.user_id === "2d61b0d1-1512-494b-ba1d-bf1c55de1173";
-
-          // TÌM KIẾM AVATAR TỪ DANH SÁCH THÀNH VIÊN
-          const sender = membersRef.current.find((m: any) => m.user_id === msg.user_id);
-
-          return {
-            id: msg.id,
-            content: msg.content,
-            time: new Date(msg.created_at).toLocaleString('vi-VN', {
-              day: '2-digit',
-              month: '2-digit',
-              year: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit'
-            }),
-            isMe: msg.user_id === myUserId,
-            avatar: isBot ?
-              "https://res.cloudinary.com/dccrvc4ok/image/upload/v1779908725/m7kwsxat7fvqithiqogt.png" :
-              (sender?.avatar_url || (msg.user_id === myUserId ?
-                "https://mdbcdn.b-cdn.net/img/Photos/new-templates/bootstrap-chat/ava6-bg.webp"
-                : "https://mdbcdn.b-cdn.net/img/Photos/new-templates/bootstrap-chat/ava1-bg.webp")),
-            attachmentUrl: msg.attachment_url
-          };
-        }
-      );
-      if (res.data.length < 20) {
-        setHasMore(false);
-      }
-      setMessages(historyMessages);
-    } catch (error) {
-      console.error("Lỗi lấy lịch sử tin nhắn:", error);
-      setMessages([]);
-    }
-
-    try {
-      const onlineRes = await api.get(`/api/conversations/${id}/online-users`);
-      const otherOnlineUsers = onlineRes.data.filter((uid: string) => uid != myUserId);
-      setOnlineUsers(new Set(otherOnlineUsers));
-    } catch (error) {
-      console.log("Lỗi không thể lấy danh sách online:", error);
-    }
-  };
-
-  const socketUrl = activeChat.id ? `ws://localhost:8080/chat/${activeChat.id}?token=${token}` : null;
-
-  const { sendMessage: sendWsMessage, lastJsonMessage } = useWebSocket(socketUrl, {
-    shouldReconnect: () => true,
-  });
-
-  useEffect(() => {
-    if (lastJsonMessage) {
-      const data: any = lastJsonMessage;
-
-      if (data.type === "TYPING") {
-        if (data.senderId !== myUserId) {
-          if (data.senderId === "bot_charles") {
-            setTypingText("Charles đang suy nghĩ...");
-          } else {
-            const sender = membersRef.current.find((m: any) => m.user_id === data.senderId);
-            setTypingText(`${sender?.username || 'Ai đó'} đang gõ...`);
-          }
-
-          if (typingTimeoutRef.current) {
-            clearTimeout(typingTimeoutRef.current);
-          }
-
-          typingTimeoutRef.current = setTimeout(() => {
-            setTypingText("");
-          }, 2000);
-        }
+      if (!Array.isArray(items)) {
+        hasMoreRef.current = false;
+        setHasMorePosts(false);
         return;
       }
 
-      if (data.type === "CHAT" && data.user_id !== myUserId) {
-
-        setTypingText("");
-        if (typingTimeoutRef.current) {
-          clearTimeout(typingTimeoutRef.current);
+      const newPosts: PostInfo[] = items.map((post) => {
+        if (typeof post.isPinned !== "boolean") {
+          throw new Error("Feed API trả về isPinned không phải boolean.");
         }
 
-        const isBot = data.user_id === "2d61b0d1-1512-494b-ba1d-bf1c55de1173";
-        const sender = membersRef.current.find((m: any) => m.user_id === data.user_id);
-
-        const incomingMsg = {
-          id: data.id,
-          content: data.content,
-          time: new Date().toLocaleTimeString(),
-          isMe: false,
-          avatar: isBot
-            ? "https://res.cloudinary.com/dccrvc4ok/image/upload/v1779908725/m7kwsxat7fvqithiqogt.png"
-            : (sender?.avatar_url || "https://mdbcdn.b-cdn.net/img/Photos/new-templates/bootstrap-chat/ava1-bg.webp"),
-          attachmentUrl: data.attachment_url
+        return {
+          ...post,
+          isPinned: post.isPinned,
         };
-        setMessages(prev => [...prev, incomingMsg]);
-      }
-    }
-  }, [lastJsonMessage, myUserId]);
-
-  const handleSendMessage = (text: string) => {
-    if (!text.trim()) return;
-
-    // TÌM AVATAR CỦA CHÍNH MÌNH ĐỂ HIỂN THỊ KHI GỬI ĐI
-    const me = membersRef.current.find((m: any) => m.user_id === myUserId);
-
-    const optimisticMsg = {
-      content: text,
-      time: new Date().toLocaleTimeString(),
-      isMe: true,
-      avatar: me?.avatar_url || "https://mdbcdn.b-cdn.net/img/Photos/new-templates/bootstrap-chat/ava6-bg.webp"
-    };
-    setMessages(prev => [...prev, optimisticMsg]);
-
-    sendWsMessage(JSON.stringify({
-      type: "CHAT",
-      content: text
-    }));
-  };
-
-  const handleTyping = () => {
-    sendWsMessage(JSON.stringify({ type: "TYPING" }));
-  };
-
-  const handleUploadFile = async (file: File) => {
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      const response = await api.post('/api/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
       });
 
-      const fileUrl = response.data.url;
-      const me = membersRef.current.find((m: any) => m.user_id === myUserId);
+      setPostList((prev) => {
+        // Tránh thêm bài viết trùng ID
+        const existingIds = new Set(
+          prev.map((post) => post.id)
+        );
 
-      setMessages(prev => [...prev, {
-        content: "Đã gửi một ảnh", time: new Date().toLocaleTimeString(), isMe: true,
-        avatar: me?.avatar_url || "https://mdbcdn.b-cdn.net/img/Photos/new-templates/bootstrap-chat/ava6-bg.webp",
-        attachmentUrl: fileUrl
-      }]);
+        const uniquePosts = newPosts.filter((post) => {
+          if (existingIds.has(post.id)) return false;
+          existingIds.add(post.id);
+          return true;
+        });
 
-      sendWsMessage(JSON.stringify({
-        type: "CHAT", content: "Đã gửi một ảnh", attachment_url: fileUrl
-      }));
+        return [...prev, ...uniquePosts];
+      });
+
+      pageRef.current = pageData.page + 1;
+      setPage(pageRef.current);
+
+      hasMoreRef.current = !pageData.is_last;
+      setHasMorePosts(!pageData.is_last);
     } catch (error) {
-      alert("Lỗi tải ảnh lên!");
+      if (mode === activeTabRef.current) {
+        console.error("Lỗi lấy danh sách bài viết:", error);
+      }
+    } finally {
+      isFetchingRef.current = false;
+      setIsLoadingPosts(false);
+
+      // Nếu đổi tab trong khi đang tải, tải dữ liệu của tab mới
+      if (pendingFetchRef.current) {
+        pendingFetchRef.current = false;
+        fetchPosts();
+      }
+    }
+  }, []);
+
+  // Change tab
+  const handleChangeTab = (mode: FeedMode) => {
+    if (activeTabRef.current === mode) return;
+
+    activeTabRef.current = mode;
+    setActiveTab(mode);
+
+    // Reset danh sách
+    setPostList([]);
+
+    // Reset pagination
+    pageRef.current = 0;
+    setPage(0);
+
+    hasMoreRef.current = true;
+    setHasMorePosts(true);
+
+    if (isFetchingRef.current) {
+      pendingFetchRef.current = true;
+    } else {
+      fetchPosts();
     }
   };
+
+  // Authentication and initial data
+  useEffect(() => {
+    const token = localStorage.getItem("jwt_token");
+    const userId = localStorage.getItem("user_id");
+
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
+
+    if (!userId) {
+      console.error("Không tìm thấy user_id trong localStorage");
+      setIsAuthLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    const loadHomeData = async () => {
+      try {
+        const [friendRes, userRes] = await Promise.all([
+          api.get(`/api/v1/friend-requests/${userId}`, {
+            params: {
+              page: 0,
+              size: 10,
+            },
+          }),
+          api.get(`/api/users/profile/${userId}`),
+        ]);
+
+        if (cancelled) return;
+
+        const user = userRes.data?.data;
+
+        setCurrentUser(user);
+        setMyUserId(userId);
+
+        const items = friendRes.data?.data?.items;
+
+        if (Array.isArray(items)) {
+          const formattedData: Friend[] = items.map((item: any) => ({
+            id: item.id,
+            username: item.username || "Unknown User",
+            avatar_url:
+              item.avatar_url ||
+              "https://cdn-icons-png.flaticon.com/512/149/149071.png",
+            isOnline: item._online ?? false,
+          }));
+
+          formattedData.sort(
+            (a, b) => Number(b.isOnline) - Number(a.isOnline)
+          );
+
+          setFriendList(formattedData);
+        }
+
+        await fetchPosts();
+      } catch (error) {
+        if (!cancelled) {
+          console.error("Lỗi lấy dữ liệu trang chủ:", error);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsAuthLoading(false);
+        }
+      }
+    };
+
+    loadHomeData();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [router, fetchPosts]);
+
+  // Infinite scroll
+  useEffect(() => {
+    const target = observerRef.current;
+
+    if (!target || isAuthLoading) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+
+        if (
+          entry.isIntersecting &&
+          !isFetchingRef.current &&
+          hasMoreRef.current
+        ) {
+          fetchPosts();
+        }
+      },
+      {
+        root: null,
+        rootMargin: "100px",
+        threshold: 0,
+      }
+    );
+
+    observer.observe(target);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [isAuthLoading, fetchPosts, postList.length]);
+
   if (isAuthLoading) {
     return (
-      <div className="vh-100 d-flex justify-content-center align-items-center" style={{ backgroundColor: "#d6f0f4" }}>
+      <div className="flex min-h-screen items-center justify-center bg-[#d6f0f4]">
         <div className="text-center">
-          <div className="spinner-border text-primary mb-2" role="status"></div>
-          <p className="text-muted small fw-bold">Đang xác thực tài khoản...</p>
+          <div
+            className="mb-2 inline-block h-8 w-8 animate-spin rounded-full border-4 border-blue-500 border-t-transparent"
+            role="status"
+          />
+
+          <p className="text-sm font-bold text-gray-500">
+            Đang tải dữ liệu...
+          </p>
         </div>
       </div>
     );
   }
 
   return (
-    <section
-      className="d-flex justify-content-center align-items-center vh-100 overflow-hidden"
-      style={{ backgroundColor: "#d6f0f4" }}
-    >
-      <div
-        className="w-100 h-100 p-0 p-md-4 d-flex justify-content-center"
-        style={{ maxWidth: "1400px" }}
-      >
-        <div className="row h-100 w-100 g-3">
+    <div className="min-h-screen bg-[#f4f6f8] text-gray-800">
+      <Header
+        isAdmin={isAdmin}
+        currentUser={currentUser}
+        onViewFriendList={() => {
+          router.push("/connexa/friends");
+        }}
+      />
 
-          <ConversationList
-            conversations={conversations}
-            onSelectConversation={handleSelectConversation}
-            isMobileChatOpen={isMobileChatOpen}
-            onOpenCreateModal={() => setShowCreateModal(true)}
-            onOpenUpdateProfileModal={() => setShowUpdateProfileModal(true)}
-            onDeleteConversation={handleDeleteConversation}
-          />
+      <main className="mx-auto max-w-7xl px-4 py-6">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
 
-          {activeChat.id ? (
-            <ChatWindow
-              messages={messages}
-              typingText={typingText}
-              myUserId={myUserId}
-              activeChat={activeChat}
-              onSendMessage={handleSendMessage}
-              onlineCount={onlineUsers.size}
-              onTyping={handleTyping}
-              onUploadFile={handleUploadFile}
-              isMobileChatOpen={isMobileChatOpen}
-              onBackToList={() => setIsMobileChatOpen(false)}
-              onLoadMore={loadMoreMessages}
-              hasMore={hasMore}
-              isLoadingMore={isLoadingMore}
-              activeChatId={activeChat.id}
-              showAddMemberModal={() => setOpenAddMemberModal(true)}
+          {/* Sidebar */}
+          <div className="hidden md:col-span-3 md:block">
+            <Sidebar
+              currentUser={currentUser}
+              activeTab={activeTab}
+              onDiscoverClick={() =>
+                handleChangeTab("discover")
+              }
+              onHomeClick={() =>
+                handleChangeTab("feed")
+              }
+              onTrendingClick={() =>
+                handleChangeTab("trending")
+              }
             />
-          ) : (
-            <div className={`col-12 col-md-7 col-lg-8 ${!isMobileChatOpen ? 'd-none d-md-block' : ''}`}>
-              <div className="d-flex flex-column justify-content-center align-items-center 
-              h-100 bg-white rounded-4 border shadow-sm">
-                <div className="text-center text-muted">
-                  <div className="mb-3">
-                    <i className="fas fa-comments text-secondary" style={{ fontSize: "4rem", opacity: 0.5 }}></i>
-                  </div>
-                  <h4>Chào mừng đến với Chatify!</h4>
-                  <p>Hãy chọn phòng chat để bắt đầu trò chuyện.</p>
+          </div>
+
+          <div className="space-y-5 md:col-span-6">
+
+            {activeTab === "feed" && (
+              <CreatePostCard currentUser={currentUser} />
+            )}
+
+            <PostCard
+              posts={postList}
+              currentUserId={myUserId}
+              currentUser={currentUser}
+              onSelectViewDetail={(postId) => {
+                router.push(
+                  `/connexa/post-detail/${postId}`
+                );
+              }}
+            />
+
+            <div
+              ref={observerRef}
+              className="flex min-h-[60px] items-center justify-center"
+            >
+              {isLoadingPosts && (
+                <div className="flex flex-col items-center gap-2 py-4">
+                  <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-500 border-t-transparent" />
+
+                  <p className="text-sm text-gray-500">
+                    Đang tải thêm bài viết...
+                  </p>
                 </div>
-              </div>
+              )}
+
+              {!isLoadingPosts &&
+                !hasMorePosts &&
+                postList.length > 0 && (
+                  <p className="py-4 text-sm text-gray-400">
+                    Bạn đã xem hết bài viết!
+                  </p>
+                )}
+
             </div>
-          )}
+          </div>
+
+          {/* Friends */}
+          <div className="hidden md:col-span-3 md:block">
+            <div className="sticky top-20 space-y-5">
+              <FriendWidget
+                friends={friendList}
+                onSelectViewAll={() => {
+                  router.push("/connexa/friends");
+                }}
+                onSelectViewProfile={(id) => {
+                  router.push(`/connexa/profile/${id}`);
+                }}
+              />
+            </div>
+          </div>
 
         </div>
-      </div>
-      <CreateGroupModal
-        show={showCreateModal}
-        myUserId={myUserId || ""}
-        onClose={() => setShowCreateModal(false)}
-        onCreated={fetchConversations}
-      />
-      <AddMemberModal
-        show={openAddMemberModal}
-        myUserId={myUserId || ""}
-        onClose={() => setOpenAddMemberModal(false)}
-        activeChatId={activeChat.id}
-      />
-      <UpdateProfileModal
-        show={showUpdateProfileModal}
-        myUserId={myUserId || ""}
-        onClose={() => setShowUpdateProfileModal(false)}
-      />
-
-    </section>
+      </main>
+    </div>
   );
 }

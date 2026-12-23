@@ -95,3 +95,24 @@ src/main/java/alan/nguyen/
 1. **Chỉ sửa file liên quan**: Không tự ý sửa cấu trúc database hoặc entity khác nếu không được yêu cầu.
 2. **Không để code dở dang**: Bắt buộc triển khai đầy đủ logic, không dùng comment `// TODO: implement later`.
 3. **Luôn đi kèm DTO**: Khi tạo API mới, phải tạo đủ Request DTO, Response DTO và Mapper tương ứng.
+
+---
+
+## 6. Quy chuẩn Quản lý Database Migration (Flyway)
+
+Dự án sử dụng Flyway để quản lý phiên bản cơ sở dữ liệu. Để tránh xung đột khi làm việc nhóm 5 người, tất cả các file migration MỚI bắt buộc tuân theo quy tắc:
+
+### 6.1. Định dạng đặt tên file (Naming Convention)
+* **BẮT BUỘC** cấu trúc: `V<Timestamp>__<tên_hành_động>.sql` (lưu tại `src/main/resources/db/migration/`).
+* **Định dạng Timestamp**: `YYYYMMDDHHmmss` (14 chữ số: Năm-Tháng-Ngày-Giờ-Phút-Giây theo thời gian thực hiện).
+* **TUYỆT ĐỐI KHÔNG** dùng số thứ tự tăng dần như `V3`, `V4`, `V5`.
+* Giữa phiên bản và tên hành động là **2 dấu gạch dưới liên tiếp** (`__`).
+* Tên hành động viết thường, các từ cách nhau bằng **1 dấu gạch dưới** (`_`).
+
+*Ví dụ chuẩn:*
+* `V20261003170530__create_hashtags_table.sql`
+* `V20261003171015__add_status_column_to_users.sql`
+
+### 6.2. Nguyên tắc thực hiện bắt buộc:
+1. **Tuyệt đối không sửa file cũ**: Không chỉnh sửa nội dung của các file migration đã được commit/push lên Git.
+2. **Hỗ trợ chạy lệch pha**: Bắt buộc cấu hình `quarkus.flyway.out-of-order=true` trong `application.properties` để Flyway thực thi các migration tạo trước nhưng merge sau mà không báo lỗi.
